@@ -53,22 +53,22 @@ The ESM bundle imports `@fr0st/ui`, `@fr0st/query`, and `@fr0st/datetime`. fQuer
 ```html
 <link
     rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/@fr0st/ui@latest/dist/frost-ui.min.css">
+    href="https://cdn.jsdelivr.net/npm/@fr0st/ui@4/dist/frost-ui.min.css">
 <link
     rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@latest/dist/frost-ui-datetimepicker.min.css">
+    href="https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@4/dist/frost-ui-datetimepicker.min.css">
 <script type="importmap">
 {
     "imports": {
-        "@fr0st/core": "https://cdn.jsdelivr.net/npm/@fr0st/core@latest/dist/frost-core.esm.min.js",
-        "@fr0st/query": "https://cdn.jsdelivr.net/npm/@fr0st/query@latest/dist/fquery.esm.min.js",
-        "@fr0st/ui": "https://cdn.jsdelivr.net/npm/@fr0st/ui@latest/dist/frost-ui.esm.min.js",
-        "@fr0st/datetime": "https://cdn.jsdelivr.net/npm/@fr0st/datetime@latest/dist/frost-datetime.esm.min.js"
+        "@fr0st/core": "https://cdn.jsdelivr.net/npm/@fr0st/core@4/dist/frost-core.esm.min.js",
+        "@fr0st/query": "https://cdn.jsdelivr.net/npm/@fr0st/query@5/dist/fquery.esm.min.js",
+        "@fr0st/ui": "https://cdn.jsdelivr.net/npm/@fr0st/ui@4/dist/frost-ui.esm.min.js",
+        "@fr0st/datetime": "https://cdn.jsdelivr.net/npm/@fr0st/datetime@8/dist/frost-datetime.esm.min.js"
     }
 }
 </script>
 <script type="module">
-    import DateTimePicker from 'https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@latest/dist/frost-ui-datetimepicker.esm.min.js';
+    import DateTimePicker from 'https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@4/dist/frost-ui-datetimepicker.esm.min.js';
 </script>
 ```
 
@@ -89,13 +89,13 @@ Load the bundles from your own copy or a CDN:
 <!-- or -->
 <link
     rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/@fr0st/ui@latest/dist/frost-ui.min.css">
+    href="https://cdn.jsdelivr.net/npm/@fr0st/ui@4/dist/frost-ui.min.css">
 <link
     rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@latest/dist/frost-ui-datetimepicker.min.css">
-<script src="https://cdn.jsdelivr.net/npm/@fr0st/ui@latest/dist/frost-ui-bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@fr0st/datetime@latest/dist/frost-datetime.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@latest/dist/frost-ui-datetimepicker.min.js"></script>
+    href="https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@4/dist/frost-ui-datetimepicker.min.css">
+<script src="https://cdn.jsdelivr.net/npm/@fr0st/ui@4/dist/frost-ui-bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@fr0st/datetime@8/dist/frost-datetime.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@4/dist/frost-ui-datetimepicker.min.js"></script>
 <script>
     const { DateTimePicker } = globalThis.UI;
 </script>
@@ -238,7 +238,7 @@ Rendering callbacks receive `(date, node)` and return nothing. Preserve generate
 
 Options are resolved in this order:
 
-1. Component defaults
+1. `DateTimePicker.defaults`
 2. The element's `data-ui-*` attributes
 3. Options passed to `DateTimePicker.init()`
 
@@ -502,7 +502,7 @@ The test server uses port `3007` by default. Set `PORT` to use a different port.
 
 `npm run test:headed` and `npm run test:ui` also use the existing bundles and open headed browsers or the Playwright UI.
 
-To view the demo, open `demo/index.html` in your browser after building.
+After building, open [`demo/index.html`](./demo/index.html) in your browser. The demo uses the local build and loads its dependencies from jsDelivr.
 
 ## License
 
