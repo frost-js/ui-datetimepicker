@@ -731,12 +731,12 @@ var DateTimePicker = class extends BaseComponent {
 				if (this.node && id === this.#selectionId) this.#range = range;
 			} else if (this.options.multiDate) this.#dates = this.#normalizeDates(value.split(this.options.multiDateSeparator).map((value) => this.#makeDate(value)));
 			else {
-				this.#date = this.#makeDate(value);
+				this.#date = this.#clampStepping(this.#makeDate(value));
 				if (!this.#date && this.options.useCurrent) this.#date = this.#now();
 				if (this.#date && !this.#isValid(this.#date)) this.#date = null;
 			}
 			if (!this.node) return;
-			this.#defaultDate = this.#parseDate(this.options.defaultDate);
+			this.#defaultDate = this.#clampStepping(this.#parseDate(this.options.defaultDate));
 			if (!this.#defaultDate) this.#defaultDate = this.#now();
 			if (this.#hasHours && !this.#isValid(this.#defaultDate)) this.#defaultDate = this.#findValidTime(this.#defaultDate) || this.#defaultDate;
 			if (!this.node) return;
@@ -1083,11 +1083,11 @@ var DateTimePicker = class extends BaseComponent {
 	}
 	/**
 	* Clamps a date to the nearest stepping interval.
-	* @param {DateTime} date The input date.
-	* @returns {DateTime} The clamped date.
+	* @param {DateTime|null} date The input date.
+	* @returns {DateTime|null} The clamped date.
 	*/
 	#clampStepping(date) {
-		if (!this.#hasMinutes || this.options.minuteStepping === 1) return date;
+		if (!date || !this.#hasMinutes || this.options.minuteStepping === 1) return date;
 		const minutes = date.getMinutes();
 		const stepMinutes = Math.min($._toStep(minutes, this.options.minuteStepping), 60);
 		if (minutes !== stepMinutes) return date.withMinutes(stepMinutes);
@@ -1740,7 +1740,7 @@ var DateTimePicker = class extends BaseComponent {
 		for (const format of formats) try {
 			const newDate = DateTime.fromFormat(format, date, this.#dateOptions);
 			if (!newDate.isValid) continue;
-			return this.#clampStepping(newDate);
+			return newDate;
 		} catch {}
 		return null;
 	}
@@ -1844,7 +1844,7 @@ var DateTimePicker = class extends BaseComponent {
 			valid = dates.length > 0;
 			if (valid || !value || normalize && options.keepInvalid) this.#dates = dates;
 		} else {
-			const date = this.#makeDate(value);
+			const date = this.#clampStepping(this.#makeDate(value));
 			valid = date && this.#isValid(date);
 			if (valid || !value || normalize && options.keepInvalid) this.#date = valid ? date : null;
 		}
@@ -2756,7 +2756,7 @@ var DateTimePicker = class extends BaseComponent {
 	*/
 	#setDate(date, { updateValue = true } = {}) {
 		if (!this.#isEditable()) return;
-		date = date ? this.#clampStepping(date) : null;
+		date = this.#clampStepping(date);
 		if (date && !this.#isValid(date)) date = null;
 		if (!this.node) return;
 		const oldDate = this.getDate();

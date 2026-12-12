@@ -203,6 +203,39 @@ test.describe('DateTimePicker formats and limits', () => {
             });
         }
 
+        for (const source of ['options', 'setters']) {
+            test(`keeps string bounds exact when stepping minutes (${source})`, async ({ page }) => {
+                const picker = await page.evaluateHandle((source) => {
+                    const minDate = '2026-09-15 09:07';
+                    const maxDate = '2026-09-15 23:58';
+                    const picker = UI.DateTimePicker.init($.findOne('#date'), {
+                        format: 'yyyy-MM-dd HH:mm',
+                        minuteStepping: 15,
+                        ...(source === 'options' && { minDate, maxDate }),
+                    });
+
+                    if (source === 'setters') {
+                        picker.setMinDate(minDate);
+                        picker.setMaxDate(maxDate);
+                    }
+
+                    return picker;
+                }, source);
+
+                expect(await picker.evaluate((picker) => [
+                    picker.getMinDate().format('yyyy-MM-dd HH:mm'),
+                    picker.getMaxDate().format('yyyy-MM-dd HH:mm'),
+                ])).toEqual(['2026-09-15 09:07', '2026-09-15 23:58']);
+
+                await picker.evaluate((picker) => picker.setDate('2026-09-15 09:00'));
+                await expect(page.getByLabel('Appointment')).toHaveValue('');
+                await picker.evaluate((picker) => picker.setDate('2026-09-15 09:13'));
+                await expect(page.getByLabel('Appointment')).toHaveValue('2026-09-15 09:15');
+                await picker.evaluate((picker) => picker.setDate('2026-09-15 23:59'));
+                await expect(page.getByLabel('Appointment')).toHaveValue('');
+            });
+        }
+
         test('validates rounded minute rollover against inclusive bounds', async ({ page }) => {
             const picker = await page.evaluateHandle(() => UI.DateTimePicker.init($.findOne('#date'), {
                 format: 'yyyy-MM-dd HH:mm',

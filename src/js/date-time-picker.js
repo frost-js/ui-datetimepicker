@@ -349,7 +349,7 @@ export default class DateTimePicker extends BaseComponent {
                         .map((value) => this.#makeDate(value)),
                 );
             } else {
-                this.#date = this.#makeDate(value);
+                this.#date = this.#clampStepping(this.#makeDate(value));
 
                 if (!this.#date && this.options.useCurrent) {
                     this.#date = this.#now();
@@ -364,7 +364,7 @@ export default class DateTimePicker extends BaseComponent {
                 return;
             }
 
-            this.#defaultDate = this.#parseDate(this.options.defaultDate);
+            this.#defaultDate = this.#clampStepping(this.#parseDate(this.options.defaultDate));
 
             if (!this.#defaultDate) {
                 this.#defaultDate = this.#now();
@@ -904,11 +904,11 @@ export default class DateTimePicker extends BaseComponent {
 
     /**
      * Clamps a date to the nearest stepping interval.
-     * @param {DateTime} date The input date.
-     * @returns {DateTime} The clamped date.
+     * @param {DateTime|null} date The input date.
+     * @returns {DateTime|null} The clamped date.
      */
     #clampStepping(date) {
-        if (!this.#hasMinutes || this.options.minuteStepping === 1) {
+        if (!date || !this.#hasMinutes || this.options.minuteStepping === 1) {
             return date;
         }
 
@@ -2017,7 +2017,7 @@ export default class DateTimePicker extends BaseComponent {
                     continue;
                 }
 
-                return this.#clampStepping(newDate);
+                return newDate;
             } catch {
                 // A format mismatch may still match one of the alternate formats.
             }
@@ -2214,7 +2214,7 @@ export default class DateTimePicker extends BaseComponent {
                 this.#dates = dates;
             }
         } else {
-            const date = this.#makeDate(value);
+            const date = this.#clampStepping(this.#makeDate(value));
             valid = date && this.#isValid(date);
 
             if (valid || !value || (normalize && options.keepInvalid)) {
@@ -3669,7 +3669,7 @@ export default class DateTimePicker extends BaseComponent {
             return;
         }
 
-        date = date ? this.#clampStepping(date) : null;
+        date = this.#clampStepping(date);
 
         if (date && !this.#isValid(date)) {
             date = null;
