@@ -299,7 +299,7 @@ test.describe('DateTimePicker forms', () => {
             for (const listenerOrder of ['before', 'after']) {
                 test(`retains an accepted reset when a later reset is canceled (multiDate=${multiDate}, listener=${listenerOrder})`, async ({ page }) => {
                     await page.clock.install({ time: new Date('2026-09-15T12:30:00Z') });
-                    await page.clock.pauseAt(new Date('2026-09-15T12:30:01Z'));
+                    await page.clock.pauseAt(new Date('2026-09-15T12:31:00Z'));
                     await page.evaluate(({ multiDate, listenerOrder }) => {
                         const form = $.findOne('#form');
                         let cancel = false;
@@ -401,4 +401,48 @@ test.describe('DateTimePicker forms', () => {
             await expect(page.locator('.datetimepicker')).toHaveCount(0);
         });
     });
+});
+
+test.describe('DateTimePicker form ownership', () => {
+    for (const placement of ['inside', 'outside']) {
+        test(`keeps the value and validity in sync ${placement} the owning form`, async ({ page }) => {
+            const instance = await page.evaluateHandle((placement) => {
+                $.setHtml(document.body,
+                    '<form id="owner"><label for="field">Appointment</label>' +
+                    '<input id="field" name="appointment" required>' +
+                    '<button type="reset">Reset</button></form>',
+                );
+
+                const field = $.findOne('#field');
+                if (placement === 'outside') {
+                    field.setAttribute('form', 'owner');
+                    document.body.append(field);
+                }
+
+                return UI.DateTimePicker.init(field, { format: 'yyyy-MM-dd' });
+            }, placement);
+
+            const readState = () => instance.evaluate((control) => {
+                const form = $.findOne('#owner');
+                return {
+                    value: control.getDate()?.format('yyyy-MM-dd') ?? null,
+                    submitted: new FormData(form).get('appointment'),
+                    valid: form.checkValidity(),
+                };
+            });
+
+            const initial = { value: null, submitted: '', valid: false };
+            expect(await readState()).toEqual(initial);
+
+            const date = page.getByLabel('Appointment');
+            await date.click();
+            await date.fill('2026-10-16');
+            await date.press('Tab');
+            await page.keyboard.press('Escape');
+
+            await expect.poll(readState).toEqual({ value: '2026-10-16', submitted: '2026-10-16', valid: true });
+            await page.getByRole('button', { name: 'Reset' }).click();
+            await expect.poll(readState).toEqual(initial);
+        });
+    }
 });
