@@ -15,6 +15,8 @@ const routes = new Map([
     ['/assets/frost-datetime.js', { contentType: javaScript, file: resolveModule('@fr0st/datetime/dist/frost-datetime.js') }],
 ]);
 
+routes.set('/__ready/ui-datetimepicker', routes.get('/'));
+
 const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost');
     const route = routes.get(url.pathname);
@@ -42,4 +44,4 @@ const server = createServer(async (request, response) => {
     }
 });
 
-server.listen(Number(process.env.PORT ?? 3001));
+server.listen(Number(process.env.PORT ?? 3007));

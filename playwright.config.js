@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-const baseURL = `http://localhost:${process.env.PORT ?? 3001}`;
+const baseURL = `http://localhost:${process.env.PORT ?? 3007}`;
 
 export default defineConfig({
     projects: [
@@ -34,6 +34,6 @@ export default defineConfig({
     webServer: {
         command: 'node test/support/server/static-server.js',
         reuseExistingServer: !process.env.CI,
-        url: baseURL,
+        url: `${baseURL}/__ready/ui-datetimepicker`,
     },
 });
