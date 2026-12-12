@@ -143,8 +143,91 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 	function isSameYear(a, b) {
 		return a.getYear() === b.getYear();
 	}
+	/**
+	* Checks inclusive bounds at the displayed calendar precision or the exact instant.
+	* @param {DateTime} date The date to test.
+	* @param {DateTime|null} min The lower bound.
+	* @param {DateTime|null} max The upper bound.
+	* @param {string} [granularity] The unit to compare.
+	* @returns {boolean} Whether the date falls within both bounds.
+	*/
+	function isWithinBounds(date, min, max, granularity) {
+		switch (granularity) {
+			case "year": return (!min || isSameYear(date, min) || isAfterYear(date, min)) && (!max || isSameYear(date, max) || isBeforeYear(date, max));
+			case "month": return (!min || isSameMonth(date, min) || isAfterMonth(date, min)) && (!max || isSameMonth(date, max) || isBeforeMonth(date, max));
+			case "day": return (!min || isSameDay(date, min) || isAfterDay(date, min)) && (!max || isSameDay(date, max) || isBeforeDay(date, max));
+			default: return (!min || isSameInstant(date, min) || isAfterInstant(date, min)) && (!max || isSameInstant(date, max) || isBeforeInstant(date, max));
+		}
+	}
+
+// src/js/dates.js
+/** @import { DateInput } from './date-time-picker.js'; */
+	/**
+	* Clamps a date between min and max dates.
+	* @param {DateTime} date The input date.
+	* @param {DateTime|null} min The lower bound.
+	* @param {DateTime|null} max The upper bound.
+	* @returns {DateTime} The clamped date.
+	*/
+	function clampDate(date, min, max) {
+		if (min && !isAfterInstant(date, min)) date = min;
+		if (max && !isBeforeInstant(date, max)) date = max;
+		return date;
+	}
+	/**
+	* Clamps a date to the nearest stepping interval.
+	* @param {DateTime|null} date The input date.
+	* @param {number} step The minute interval.
+	* @returns {DateTime|null} The clamped date.
+	*/
+	function clampStepping(date, step) {
+		if (!date || step === 1) return date;
+		const minutes = date.getMinutes();
+		const stepMinutes = Math.min(_fr0st_query.default._toStep(minutes, step), 60);
+		if (minutes !== stepMinutes) return date.withMinutes(stepMinutes);
+		return date;
+	}
+	/**
+	* Parses a date input. Strings use the configured format or altFormats.
+	* @param {DateInput} date The date to parse.
+	* @param {string} format The primary format.
+	* @param {string[]} altFormats Additional accepted formats.
+	* @param {{locale: string, timeZone: string}} dateOptions The date settings.
+	* @returns {DateTime|null} The parsed date, or null for missing or invalid input.
+	*/
+	function parseDate(date, format, altFormats, dateOptions) {
+		if (date === null || date === void 0 || date === "") return null;
+		if (date instanceof _fr0st_datetime.default) return date.isValid && Number.isFinite(date.getTimestamp()) ? date.withLocale(dateOptions.locale).withTimeZone(dateOptions.timeZone) : null;
+		if (typeof date === "string") return parseFormattedDate(date.trim(), [format, ...altFormats], dateOptions);
+		let parsed;
+		try {
+			if (date instanceof Date && Number.isFinite(date.getTime())) parsed = _fr0st_datetime.default.fromDate(date, dateOptions);
+			else if (typeof date === "number" && Number.isFinite(date)) parsed = _fr0st_datetime.default.fromTimestamp(date, dateOptions);
+			else if (Array.isArray(date) && date.length && date.length <= 7 && date.every((value) => Number.isFinite(value))) parsed = _fr0st_datetime.default.fromArray(date, dateOptions);
+		} catch {
+			return null;
+		}
+		return parsed?.isValid && Number.isFinite(parsed.getTimestamp()) ? parsed : null;
+	}
+	/**
+	* Tries the configured formats in priority order.
+	* @param {string} date The trimmed date string.
+	* @param {string[]} formats The accepted formats.
+	* @param {{locale: string, timeZone: string}} dateOptions The date settings.
+	* @returns {DateTime|null} The first valid date.
+	*/
+	function parseFormattedDate(date, formats, dateOptions) {
+		if (!date) return null;
+		for (const format of formats) try {
+			const newDate = _fr0st_datetime.default.fromFormat(format, date, dateOptions);
+			if (!newDate.isValid) continue;
+			return newDate;
+		} catch {}
+		return null;
+	}
 
 // src/js/formats.js
+/** @import { DateTimePickerOptions } from './date-time-picker.js'; */
 	var dayPeriods = {};
 	var defaultFormats = {};
 	var defaultDateFormats = {};
@@ -204,6 +287,77 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			minute: "2-digit"
 		}, hasDayPeriod);
 		return defaultTimeFormats[key];
+	}
+	/**
+	* Resolves the format and calendar views for a selection mode.
+	* @param {DateTimePickerOptions} options The picker options.
+	* @param {string} locale The resolved locale.
+	* @returns {object} The format, enabled fields and calendar views.
+	*/
+	function getFormatInfo(options, locale) {
+		let useDayPeriod = checkDayPeriod(locale);
+		const pattern = options.format || (options.multiDate || options.range ? getDefaultDateFormat(locale) : getDefaultFormat(locale, useDayPeriod));
+		let hasYear = false;
+		let hasMonth = false;
+		let hasDate = false;
+		let hasHours = false;
+		let hasMinutes = false;
+		const tokens = pattern.matchAll(/([a-z])\1*|'[^']*'/gi);
+		for (const token of tokens) {
+			if (!token[1]) continue;
+			switch (token[1]) {
+				case "y":
+				case "Y":
+					hasYear = true;
+					break;
+				case "M":
+				case "L":
+					hasMonth = true;
+					break;
+				case "d":
+				case "D":
+					hasDate = true;
+					break;
+				case "h":
+				case "K":
+					useDayPeriod = true;
+					hasHours = true;
+					break;
+				case "H":
+				case "k":
+					useDayPeriod = false;
+					hasHours = true;
+					break;
+				case "m": hasMinutes = true;
+			}
+		}
+		if (hasDate && !hasMonth) throw new Error("Date selector requires a month.");
+		if (hasMonth && !hasYear) throw new Error("Month selector requires a year.");
+		if (hasMinutes && !hasHours) throw new Error("Minute selector requires hours.");
+		if (hasHours && hasYear && !hasDate) throw new Error("Date/time selector requires a day of month.");
+		if (hasHours && options.multiDate) throw new Error("Time selector cannot be used with multiDate option.");
+		if (options.range) {
+			if (options.multiDate) throw new Error("Range selection cannot be used with multiDate option.");
+			if (!hasDate || hasHours) throw new Error("Range selection requires a date-only format with year, month, and day.");
+			if (typeof options.rangeSeparator !== "string" || !options.rangeSeparator.length) throw new TypeError("rangeSeparator must be a nonempty string.");
+		}
+		const views = [];
+		if (hasDate) views.push("days");
+		if (hasMonth) views.push("months");
+		if (hasYear) views.push("years");
+		const minView = views[0];
+		const defaultView = views.includes(options.defaultView) ? options.defaultView : minView;
+		return {
+			pattern,
+			hasYear,
+			hasMonth,
+			hasDate,
+			hasHours,
+			hasMinutes,
+			useDayPeriod,
+			minView,
+			defaultView
+		};
 	}
 	/**
 	* Creates a date format from a locale and options.
@@ -655,22 +809,15 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 		#dateOptions = null;
 		#dates = [];
 		#defaultDate = null;
-		#defaultView;
 		#focusedDateItem = null;
 		#focusedTimeItem = null;
 		#form = null;
 		#format;
-		#hasDate;
-		#hasHours;
-		#hasMinutes;
-		#hasMonth;
-		#hasYear;
 		#keepDate;
 		#lifecycleEvent = false;
 		#maxDate = null;
 		#menuNode = null;
 		#minDate = null;
-		#minView;
 		#modal = null;
 		#observer = null;
 		#open = false;
@@ -693,7 +840,6 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 		#toolbarTime = null;
 		#toolbarYear = null;
 		#transitionId = 0;
-		#useDayPeriod;
 		#useModal;
 		#viewDate = null;
 		#viewMode;
@@ -747,29 +893,26 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 					timeZone: this.options.timeZone || _fr0st_datetime.default.getDefaultTimeZone()
 				};
 				if (!Number.isInteger(this.options.minuteStepping) || this.options.minuteStepping < 1 || this.options.minuteStepping > 60) throw new RangeError("minuteStepping must be an integer between 1 and 60.");
-				this.#useDayPeriod = checkDayPeriod(this.#dateOptions.locale);
-				this.#format = this.options.format;
-				if (!this.#format) this.#format = this.options.multiDate || this.options.range ? getDefaultDateFormat(this.#dateOptions.locale) : getDefaultFormat(this.#dateOptions.locale, this.#useDayPeriod);
 				const mobile = /Android|webOS|iPhone|iPad|iPod/i.test(window.navigator.userAgent);
 				this.#useModal = !this.options.inline && (this.options.modal || this.options.mobileModal && mobile);
-				this.#checkFormat();
+				this.#format = getFormatInfo(this.options, this.#dateOptions.locale);
 				this.#minDate = this.#parseDate(this.options.minDate);
 				this.#maxDate = this.#parseDate(this.options.maxDate);
 				const value = _fr0st_query.default.getValue(this.node);
 				if (this.options.range) {
 					const id = this.#selectionId;
-					const range = this.#normalizeRange(value.split(this.options.rangeSeparator).map((part) => this.#makeDate(part)));
+					const range = this.#normalizeRange(value.split(this.options.rangeSeparator).map((part) => this.#parseDate(part)));
 					if (this.node && id === this.#selectionId) this.#range = range;
-				} else if (this.options.multiDate) this.#dates = this.#normalizeDates(value.split(this.options.multiDateSeparator).map((value) => this.#makeDate(value)));
+				} else if (this.options.multiDate) this.#dates = this.#normalizeDates(value.split(this.options.multiDateSeparator).map((value) => this.#parseDate(value)));
 				else {
-					this.#date = this.#clampStepping(this.#makeDate(value));
+					this.#date = this.#clampStepping(this.#parseDate(value));
 					if (!this.#date && this.options.useCurrent) this.#date = this.#now();
 					if (this.#date && !this.#isValid(this.#date)) this.#date = null;
 				}
 				if (!this.node) return;
 				this.#defaultDate = this.#clampStepping(this.#parseDate(this.options.defaultDate));
 				if (!this.#defaultDate) this.#defaultDate = this.#now();
-				if (this.#hasHours && !this.#isValid(this.#defaultDate)) this.#defaultDate = this.#findValidTime(this.#defaultDate) || this.#defaultDate;
+				if (this.#format.hasHours && !this.#isValid(this.#defaultDate)) this.#defaultDate = this.#findValidTime(this.#defaultDate) || this.#defaultDate;
 				if (!this.node) return;
 				if (this.#date || this.#range || this.options.multiDate && this.#dates.length || value && !this.options.keepInvalid) this.#updateValue();
 				this.#render();
@@ -1045,84 +1188,12 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			}
 		}
 		/**
-		* Checks the format for date and time components.
-		*/
-		#checkFormat() {
-			this.#hasYear = false;
-			this.#hasMonth = false;
-			this.#hasDate = false;
-			this.#hasHours = false;
-			this.#hasMinutes = false;
-			const tokens = this.#format.matchAll(/([a-z])\1*|'[^']*'/gi);
-			for (const token of tokens) {
-				if (!token[1]) continue;
-				switch (token[1]) {
-					case "y":
-					case "Y":
-						this.#hasYear = true;
-						break;
-					case "M":
-					case "L":
-						this.#hasMonth = true;
-						break;
-					case "d":
-					case "D":
-						this.#hasDate = true;
-						break;
-					case "h":
-					case "K":
-						this.#useDayPeriod = true;
-						this.#hasHours = true;
-						break;
-					case "H":
-					case "k":
-						this.#useDayPeriod = false;
-						this.#hasHours = true;
-						break;
-					case "m": this.#hasMinutes = true;
-				}
-			}
-			if (this.#hasDate && !this.#hasMonth) throw new Error("Date selector requires a month.");
-			if (this.#hasMonth && !this.#hasYear) throw new Error("Month selector requires a year.");
-			if (this.#hasMinutes && !this.#hasHours) throw new Error("Minute selector requires hours.");
-			if (this.#hasHours && this.#hasYear && !this.#hasDate) throw new Error("Date/time selector requires a day of month.");
-			if (this.#hasHours && this.options.multiDate) throw new Error("Time selector cannot be used with multiDate option.");
-			if (this.options.range) {
-				if (this.options.multiDate) throw new Error("Range selection cannot be used with multiDate option.");
-				if (!this.#hasDate || this.#hasHours) throw new Error("Range selection requires a date-only format with year, month, and day.");
-				if (typeof this.options.rangeSeparator !== "string" || !this.options.rangeSeparator.length) throw new TypeError("rangeSeparator must be a nonempty string.");
-			}
-			this.#defaultView = this.options.defaultView;
-			if (this.#hasDate) this.#minView = "days";
-			else if (this.#hasMonth) this.#minView = "months";
-			else if (this.#hasYear) this.#minView = "years";
-			if (!this.#defaultView || this.#defaultView === "days" && !this.#hasDate || this.#defaultView === "months" && !this.#hasMonth || this.#defaultView === "years" && !this.#hasYear || ![
-				"days",
-				"months",
-				"years"
-			].includes(this.#defaultView)) this.#defaultView = this.#minView;
-		}
-		/**
-		* Clamps a date between min and max dates.
-		* @param {DateTime} date The input date.
-		* @returns {DateTime} The clamped date.
-		*/
-		#clampDate(date) {
-			if (!this.#isAfterMin(date)) date = this.#minDate;
-			if (!this.#isBeforeMax(date)) date = this.#maxDate;
-			return date;
-		}
-		/**
 		* Clamps a date to the nearest stepping interval.
 		* @param {DateTime|null} date The input date.
 		* @returns {DateTime|null} The clamped date.
 		*/
 		#clampStepping(date) {
-			if (!date || !this.#hasMinutes || this.options.minuteStepping === 1) return date;
-			const minutes = date.getMinutes();
-			const stepMinutes = Math.min(_fr0st_query.default._toStep(minutes, this.options.minuteStepping), 60);
-			if (minutes !== stepMinutes) return date.withMinutes(stepMinutes);
-			return date;
+			return clampStepping(date, this.#format.hasMinutes ? this.options.minuteStepping : 1);
 		}
 		/**
 		* Attaches events for the DateTimePicker.
@@ -1150,8 +1221,8 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 				}, 0);
 				this.#resetTimers.add(timer);
 			});
-			if (this.#hasYear) this.#eventsDate();
-			if (this.#hasHours) this.#eventsTime();
+			if (this.#format.hasYear) this.#eventsDate();
+			if (this.#format.hasHours) this.#eventsTime();
 			_fr0st_query.default.addEvent(this.#menuNode, "click.ui.datetimepicker", (event) => {
 				event.stopPropagation();
 			});
@@ -1220,9 +1291,9 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			const updateValue = !this.#useModal;
 			const focusTime = () => {
 				let focusSelector;
-				if (this.#hasHours) focusSelector = "[data-ui-action=\"changeView\"][data-ui-time-view=\"hours\"]";
-				else if (this.#hasMinutes) focusSelector = "[data-ui-action=\"changeView\"][data-ui-time-view=\"minutes\"]";
-				else if (this.#useDayPeriod) focusSelector = "[data-ui-action=\"togglePeriod\"]";
+				if (this.#format.hasHours) focusSelector = "[data-ui-action=\"changeView\"][data-ui-time-view=\"hours\"]";
+				else if (this.#format.hasMinutes) focusSelector = "[data-ui-action=\"changeView\"][data-ui-time-view=\"minutes\"]";
+				else if (this.#format.useDayPeriod) focusSelector = "[data-ui-action=\"togglePeriod\"]";
 				if (focusSelector) {
 					const focusNode = _fr0st_query.default.findOne(focusSelector, this.#timeContainer);
 					_fr0st_query.default.focus(focusNode);
@@ -1262,7 +1333,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 						} else if (this.options.multiDate) {
 							let dates;
 							let granularity;
-							switch (this.#minView) {
+							switch (this.#format.minView) {
 								case "years":
 									granularity = "year";
 									break;
@@ -1272,22 +1343,22 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 								default: granularity = "day";
 							}
 							if (this.#isCurrent(tempDate, { granularity })) {
-								const key = getDateKey(tempDate, this.#minView);
-								dates = this.#dates.filter((date) => getDateKey(date, this.#minView) !== key);
+								const key = getDateKey(tempDate, this.#format.minView);
+								dates = this.#dates.filter((date) => getDateKey(date, this.#format.minView) !== key);
 							} else dates = this.#dates.concat([tempDate]);
 							this.#viewDate = tempDate;
 							this.#setDates(dates, { updateValue });
 							if (!this.node) return;
 						} else {
-							tempDate = this.#clampDate(tempDate);
-							if (this.#hasHours && !this.#isValid(tempDate)) {
+							tempDate = clampDate(tempDate, this.#minDate, this.#maxDate);
+							if (this.#format.hasHours && !this.#isValid(tempDate)) {
 								tempDate = this.#findValidTime(tempDate);
 								if (!tempDate || !this.node) return;
 							}
 							this.#viewDate = tempDate;
 							this.#setDate(tempDate, { updateValue });
 							if (!this.node) return;
-							if (this.#hasHours) {
+							if (this.#format.hasHours) {
 								if (this.options.sideBySide) focusTime();
 								else showTime();
 							} else if (!this.options.keepOpen && !this.#useModal && !this.options.inline) {
@@ -1390,13 +1461,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 				if (!tempView) return;
 				event.preventDefault();
 				if (tempView.isSame(this.#viewDate)) return;
-				if (!this.#isBeforeMax(tempView, {
-					granularity: this.options.range ? "day" : null,
-					allowSame: true
-				}) || !this.#isAfterMin(tempView, {
-					granularity: this.options.range ? "day" : null,
-					allowSame: true
-				})) return;
+				if (!isWithinBounds(tempView, this.#minDate, this.#maxDate, this.options.range ? "day" : null)) return;
 				this.#viewDate = tempView;
 				refreshDate();
 			});
@@ -1474,13 +1539,13 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 					case "setHours":
 						tempDate = tempDate.withHours(_fr0st_query.default.getDataset(element, "uiHour"));
 						this.#timeViewMode = null;
-						if (this.#hasMinutes) focusSelector = "[data-ui-action=\"changeView\"][data-ui-time-view=\"minutes\"]";
-						else if (this.#useDayPeriod) focusSelector = "[data-ui-action=\"togglePeriod\"]";
+						if (this.#format.hasMinutes) focusSelector = "[data-ui-action=\"changeView\"][data-ui-time-view=\"minutes\"]";
+						else if (this.#format.useDayPeriod) focusSelector = "[data-ui-action=\"togglePeriod\"]";
 						break;
 					case "setMinutes":
 						tempDate = tempDate.withMinutes(_fr0st_query.default.getDataset(element, "uiMinute"));
 						this.#timeViewMode = null;
-						if (this.#useDayPeriod) focusSelector = "[data-ui-action=\"togglePeriod\"]";
+						if (this.#format.useDayPeriod) focusSelector = "[data-ui-action=\"togglePeriod\"]";
 						break;
 					case "togglePeriod":
 						tempDate = switchPeriod(tempDate);
@@ -1506,7 +1571,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 						});
 						return;
 					case "close":
-						if (!this.#date && !this.#hasDate) {
+						if (!this.#date && !this.#format.hasDate) {
 							this.#setDate(this.#viewDate);
 							if (!this.node) return;
 						}
@@ -1661,40 +1726,6 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			_fr0st_query.default.setAttribute(item, { tabindex: 0 });
 		}
 		/**
-		* Determines whether a date is after the minimum date.
-		* @param {DateTime} date The date to test.
-		* @param {object} [options] The options for how to compare the dates.
-		* @param {string} [options.granularity] The level of granularity to use for comparison.
-		* @param {boolean} [options.allowSame=false] Whether to also allow same check.
-		* @returns {boolean} Whether the date is between min/max.
-		*/
-		#isAfterMin(date, { granularity = null, allowSame = false } = {}) {
-			if (!this.#minDate) return true;
-			switch (granularity) {
-				case "day": return allowSame && isSameDay(date, this.#minDate) || isAfterDay(date, this.#minDate);
-				case "month": return allowSame && isSameMonth(date, this.#minDate) || isAfterMonth(date, this.#minDate);
-				case "year": return allowSame && isSameYear(date, this.#minDate) || isAfterYear(date, this.#minDate);
-				default: return allowSame && isSameInstant(date, this.#minDate) || isAfterInstant(date, this.#minDate);
-			}
-		}
-		/**
-		* Determines whether a date is before the maximum date.
-		* @param {DateTime} date The date to test.
-		* @param {object} [options] The options for how to compare the dates.
-		* @param {string} [options.granularity] The level of granularity to use for comparison.
-		* @param {boolean} [options.allowSame=false] Whether to also allow same check.
-		* @returns {boolean} Whether the date is between min/max.
-		*/
-		#isBeforeMax(date, { granularity = null, allowSame = false } = {}) {
-			if (!this.#maxDate) return true;
-			switch (granularity) {
-				case "day": return allowSame && isSameDay(date, this.#maxDate) || isBeforeDay(date, this.#maxDate);
-				case "month": return allowSame && isSameMonth(date, this.#maxDate) || isBeforeMonth(date, this.#maxDate);
-				case "year": return allowSame && isSameYear(date, this.#maxDate) || isBeforeYear(date, this.#maxDate);
-				default: return allowSame && isSameInstant(date, this.#maxDate) || isBeforeInstant(date, this.#maxDate);
-			}
-		}
-		/**
 		* Determines whether a date is a "current" date.
 		* @param {DateTime} date The date to test.
 		* @param {object} [options] The options for how to compare the dates.
@@ -1735,45 +1766,15 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 		*/
 		#isValid(date, { granularity = "second" } = {}) {
 			if (!this.node || !date?.isValid || !Number.isFinite(date.getTimestamp())) return false;
-			let minMaxGranularity;
-			switch (granularity) {
-				case "year":
-				case "month":
-				case "day": minMaxGranularity = granularity;
-			}
-			if (!this.#isAfterMin(date, {
-				granularity: minMaxGranularity,
-				allowSame: true
-			})) return false;
-			if (!this.#isBeforeMax(date, {
-				granularity: minMaxGranularity,
-				allowSame: true
-			})) return false;
+			if (!isWithinBounds(date, this.#minDate, this.#maxDate, granularity)) return false;
 			if (this.options.isValidYear && !this.options.isValidYear(date) || !this.node) return false;
 			if (granularity === "year") return true;
 			if (this.options.isValidMonth && !this.options.isValidMonth(date) || !this.node) return false;
 			if (granularity === "month") return true;
 			if (this.options.isValidDay && !this.options.isValidDay(date) || !this.node) return false;
-			if (granularity === "day" || !this.#hasHours) return true;
+			if (granularity === "day" || !this.#format.hasHours) return true;
 			if (this.options.isValidTime && !this.options.isValidTime(date) || !this.node) return false;
 			return true;
-		}
-		/**
-		* Creates a new DateTime object from format.
-		* @param {string} date The date string.
-		* @returns {DateTime|null} The new DateTime.
-		*/
-		#makeDate(date) {
-			if (date === null) return date;
-			date = `${date}`.trim();
-			if (date === "") return null;
-			const formats = [this.#format, ...this.options.altFormats];
-			for (const format of formats) try {
-				const newDate = _fr0st_datetime.default.fromFormat(format, date, this.#dateOptions);
-				if (!newDate.isValid) continue;
-				return newDate;
-			} catch {}
-			return null;
 		}
 		/**
 		* Filters, sorts, and deduplicates dates at the displayed calendar precision.
@@ -1784,7 +1785,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			const unique = /* @__PURE__ */ new Map();
 			for (const date of dates) {
 				if (!this.node) break;
-				if (date && this.#isValid(date)) unique.set(getDateKey(date, this.#minView), date);
+				if (date && this.#isValid(date)) unique.set(getDateKey(date, this.#format.minView), date);
 			}
 			return [...unique.values()].sort((a, b) => a.getTime() - b.getTime());
 		}
@@ -1813,18 +1814,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 		* @returns {DateTime|null} The parsed date, or null for missing or invalid input.
 		*/
 		#parseDate(date) {
-			if (date === null || date === void 0 || date === "") return null;
-			if (date instanceof _fr0st_datetime.default) return date.isValid && Number.isFinite(date.getTimestamp()) ? date.withLocale(this.#dateOptions.locale).withTimeZone(this.#dateOptions.timeZone) : null;
-			if (typeof date === "string") return this.#makeDate(date);
-			let parsed;
-			try {
-				if (date instanceof Date && Number.isFinite(date.getTime())) parsed = _fr0st_datetime.default.fromDate(date, this.#dateOptions);
-				else if (typeof date === "number" && Number.isFinite(date)) parsed = _fr0st_datetime.default.fromTimestamp(date, this.#dateOptions);
-				else if (Array.isArray(date) && date.length && date.length <= 7 && date.every((value) => Number.isFinite(value))) parsed = _fr0st_datetime.default.fromArray(date, this.#dateOptions);
-			} catch {
-				return null;
-			}
-			return parsed?.isValid && Number.isFinite(parsed.getTimestamp()) ? parsed : null;
+			return parseDate(date, this.#format.pattern, this.options.altFormats, this.#dateOptions);
 		}
 		/**
 		* Parses DateTime objects from an array of values.
@@ -1863,19 +1853,19 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			let valid;
 			if (options.range) {
 				const committed = this.getDate();
-				const range = this.#normalizeRange(value.split(options.rangeSeparator).map((part) => this.#makeDate(part)));
+				const range = this.#normalizeRange(value.split(options.rangeSeparator).map((part) => this.#parseDate(part)));
 				if (!this.node || id !== this.#selectionId) return;
 				valid = Boolean(range);
 				this.#rangeStart = null;
 				if (valid || !value || normalize && options.keepInvalid) this.#range = range;
 				else this.#range = committed;
 			} else if (options.multiDate) {
-				const parsed = value.split(options.multiDateSeparator).map((part) => this.#makeDate(part));
+				const parsed = value.split(options.multiDateSeparator).map((part) => this.#parseDate(part));
 				const dates = this.#normalizeDates(parsed);
 				valid = dates.length > 0;
 				if (valid || !value || normalize && options.keepInvalid) this.#dates = dates;
 			} else {
-				const date = this.#clampStepping(this.#makeDate(value));
+				const date = this.#clampStepping(this.#parseDate(value));
 				valid = date && this.#isValid(date);
 				if (valid || !value || normalize && options.keepInvalid) this.#date = valid ? date : null;
 			}
@@ -1900,7 +1890,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			try {
 				if (this.options.range) {
 					const lang = this.constructor.lang;
-					const format = this.options.ariaFormat || this.#format;
+					const format = this.options.ariaFormat || this.#format.pattern;
 					let status = lang.selectRangeStart;
 					if (this.#rangeStart) status = `${lang.rangeStart}: ${this.#rangeStart.format(format)}. ${lang.selectRangeEnd}`;
 					else if (this.#range) {
@@ -1911,39 +1901,39 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 					if (this.#rangeStatus && _fr0st_query.default.getText(this.#rangeStatus) !== status) _fr0st_query.default.setText(this.#rangeStatus, status);
 					if (this.options.showToolbar) {
 						const dates = this.#rangeStart ? [this.#rangeStart] : this.#range;
-						const value = dates ? dates.map((date) => date.format(this.#format)).join(this.options.rangeSeparator) : "- -";
+						const value = dates ? dates.map((date) => date.format(this.#format.pattern)).join(this.options.rangeSeparator) : "- -";
 						_fr0st_query.default.setText(this.#toolbarYear, "");
 						_fr0st_query.default.setText(this.#toolbarDate, value);
 					}
 					_fr0st_query.default.setProperty(this.#setBtn, "disabled", !this.#isEditable() || Boolean(this.#rangeStart));
 				} else if (this.options.showToolbar) {
 					if (this.#date) {
-						if (this.#hasYear) _fr0st_query.default.setText(this.#toolbarYear, this.#date.format("yyyy"));
-						if (this.#hasDate) _fr0st_query.default.setText(this.#toolbarDate, this.#date.format("LLL d"));
-						else if (this.#hasMonth) _fr0st_query.default.setText(this.#toolbarDate, this.#date.format("LLL"));
-						if (this.#hasHours) {
-							const timeFormat = getDefaultTimeFormat(this.#dateOptions.locale, this.#useDayPeriod);
+						if (this.#format.hasYear) _fr0st_query.default.setText(this.#toolbarYear, this.#date.format("yyyy"));
+						if (this.#format.hasDate) _fr0st_query.default.setText(this.#toolbarDate, this.#date.format("LLL d"));
+						else if (this.#format.hasMonth) _fr0st_query.default.setText(this.#toolbarDate, this.#date.format("LLL"));
+						if (this.#format.hasHours) {
+							const timeFormat = getDefaultTimeFormat(this.#dateOptions.locale, this.#format.useDayPeriod);
 							_fr0st_query.default.setText(this.#toolbarTime, this.#date.format(timeFormat));
 						}
 					} else {
-						if (this.#hasYear) _fr0st_query.default.setText(this.#toolbarYear, "-");
-						if (this.#hasDate) _fr0st_query.default.setText(this.#toolbarDate, "- -");
-						else if (this.#hasMonth) _fr0st_query.default.setText(this.#toolbarDate, "-");
-						if (this.#hasHours) {
-							const timeFormat = this.#useDayPeriod ? "-:- -" : "-:-";
+						if (this.#format.hasYear) _fr0st_query.default.setText(this.#toolbarYear, "-");
+						if (this.#format.hasDate) _fr0st_query.default.setText(this.#toolbarDate, "- -");
+						else if (this.#format.hasMonth) _fr0st_query.default.setText(this.#toolbarDate, "-");
+						if (this.#format.hasHours) {
+							const timeFormat = this.#format.useDayPeriod ? "-:- -" : "-:-";
 							_fr0st_query.default.setText(this.#toolbarTime, timeFormat);
 						}
 					}
 				}
-				if (this.#hasYear && _fr0st_query.default.isConnected(this.#dateContainer)) {
+				if (this.#format.hasYear && _fr0st_query.default.isConnected(this.#dateContainer)) {
 					this.#refreshDate(notify);
 					if (!this.node) return;
 				}
-				if (this.#hasHours && _fr0st_query.default.isConnected(this.#timeContainer)) {
+				if (this.#format.hasHours && _fr0st_query.default.isConnected(this.#timeContainer)) {
 					this.#refreshTime(notify);
 					if (!this.node) return;
 				}
-				if (this.#hasYear && this.#hasHours && !this.options.sideBySide && this.#isEditable()) {
+				if (this.#format.hasYear && this.#format.hasHours && !this.options.sideBySide && this.#isEditable()) {
 					const showDate = _fr0st_query.default.findOne("[data-ui-action=\"showDate\"]", this.#showDateTable);
 					const showTime = _fr0st_query.default.findOne("[data-ui-action=\"showTime\"]", this.#showTimeTable);
 					_fr0st_query.default.setAttribute(showDate, { tabindex: 0 });
@@ -2001,11 +1991,11 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 				case "days": this.#renderDays();
 			}
 			if (!this.node) return;
-			if (this.#hasHours && !this.options.sideBySide) {
+			if (this.#format.hasHours && !this.options.sideBySide) {
 				if (this.#useModal) _fr0st_query.default.prepend(this.#dateContainer, this.#showTimeTable);
 				else _fr0st_query.default.append(this.#dateContainer, this.#showTimeTable);
 			}
-			if (this.options.showClose && !this.#useModal && !this.options.inline && !this.#hasHours) _fr0st_query.default.append(this.#dateContainer, this.#closeTable);
+			if (this.options.showClose && !this.#useModal && !this.options.inline && !this.#format.hasHours) _fr0st_query.default.append(this.#dateContainer, this.#closeTable);
 			if (!this.#isEditable()) {
 				const focusableNodes = _fr0st_query.default.find("[tabindex]", this.#dateContainer);
 				_fr0st_query.default.setAttribute(focusableNodes, { tabindex: -1 });
@@ -2053,7 +2043,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			this.#timeItems = [];
 			this.#focusedTimeItem = null;
 			_fr0st_query.default.empty(this.#timeContainer);
-			if (this.#hasDate && !this.options.sideBySide) _fr0st_query.default.append(this.#timeContainer, this.#showDateTable);
+			if (this.#format.hasDate && !this.options.sideBySide) _fr0st_query.default.append(this.#timeContainer, this.#showDateTable);
 			switch (this.#timeViewMode) {
 				case "hours":
 					this.#renderHours();
@@ -2088,7 +2078,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 				attributes: {
 					"id": menuId,
 					"role": this.options.inline ? "group" : "dialog",
-					"aria-label": this.#hasHours ? this.constructor.lang.selectDateTime : this.constructor.lang.selectDate
+					"aria-label": this.#format.hasHours ? this.constructor.lang.selectDateTime : this.constructor.lang.selectDate
 				}
 			});
 			if (!this.options.inline) _fr0st_query.default.setAttribute(this.node, {
@@ -2113,15 +2103,15 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			}
 			this.#container = _fr0st_query.default.create("div", { class: this.constructor.classes.container });
 			_fr0st_query.default.append(this.#menuNode, this.#container);
-			if (this.#hasYear) {
+			if (this.#format.hasYear) {
 				this.#dateContainer = _fr0st_query.default.create("div", { class: this.constructor.classes.column });
-				if (!this.#hasHours || this.options.sideBySide) _fr0st_query.default.append(this.#container, this.#dateContainer);
+				if (!this.#format.hasHours || this.options.sideBySide) _fr0st_query.default.append(this.#container, this.#dateContainer);
 			}
-			if (this.#hasHours) {
+			if (this.#format.hasHours) {
 				this.#timeContainer = _fr0st_query.default.create("div", { class: this.constructor.classes.column });
-				if (!this.#hasDate || this.options.sideBySide) _fr0st_query.default.append(this.#container, this.#timeContainer);
+				if (!this.#format.hasDate || this.options.sideBySide) _fr0st_query.default.append(this.#container, this.#timeContainer);
 			}
-			if (this.#hasDate && this.#hasHours) {
+			if (this.#format.hasDate && this.#format.hasHours) {
 				if (!this.options.sideBySide) {
 					this.#showTimeTable = createTable(this.constructor.classes, this.constructor.icons, { body: (tbody) => {
 						const tr = _fr0st_query.default.create("tr");
@@ -2207,14 +2197,14 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			const last = end.endOfWeek();
 			let prev;
 			let next;
-			if (this.#isAfterMin(start)) prev = {
+			if (!this.#minDate || isAfterInstant(start, this.#minDate)) prev = {
 				dataset: {
 					uiAction: "prev",
 					uiUnit: "month"
 				},
 				attributes: { "aria-label": this.constructor.lang.prevMonth }
 			};
-			if (this.#isBeforeMax(end)) next = {
+			if (!this.#maxDate || isBeforeInstant(end, this.#maxDate)) next = {
 				dataset: {
 					uiAction: "next",
 					uiUnit: "month"
@@ -2420,8 +2410,8 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			_fr0st_query.default.append(modalContent, modalHeader);
 			let titleText;
 			if (this.options.range) titleText = this.constructor.lang.selectRange;
-			else if (!this.#hasHours) titleText = this.constructor.lang.selectDate;
-			else if (!this.#hasDate) titleText = this.constructor.lang.selectTime;
+			else if (!this.#format.hasHours) titleText = this.constructor.lang.selectDate;
+			else if (!this.#format.hasDate) titleText = this.constructor.lang.selectTime;
 			else titleText = this.constructor.lang.selectDateTime;
 			const modalTitle = _fr0st_query.default.create("h6", {
 				class: this.constructor.classes.modalTitle,
@@ -2466,14 +2456,14 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			let current = start;
 			let prev;
 			let next;
-			if (this.#isAfterMin(start)) prev = {
+			if (!this.#minDate || isAfterInstant(start, this.#minDate)) prev = {
 				dataset: {
 					uiAction: "prev",
 					uiUnit: "year"
 				},
 				attributes: { "aria-label": this.constructor.lang.prevYear }
 			};
-			if (this.#isBeforeMax(end)) next = {
+			if (!this.#maxDate || isBeforeInstant(end, this.#maxDate)) next = {
 				dataset: {
 					uiAction: "next",
 					uiUnit: "year"
@@ -2509,7 +2499,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 							_fr0st_query.default.addClass(col, this.constructor.classes.disabled);
 						} else {
 							_fr0st_query.default.addClass(col, this.constructor.classes.action);
-							if (this.#minView === "months") _fr0st_query.default.setDataset(col, {
+							if (this.#format.minView === "months") _fr0st_query.default.setDataset(col, {
 								uiAction: "setDate",
 								uiYear: current.getYear(),
 								uiMonth: current.getMonth()
@@ -2539,8 +2529,8 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			const table = createTable(this.constructor.classes, this.constructor.icons, {
 				borderless: true,
 				body: (tbody) => {
-					const separators = this.#hasHours + this.#hasMinutes - 1;
-					const columns = this.#hasHours + this.#hasMinutes + this.#useDayPeriod;
+					const separators = this.#format.hasHours + this.#format.hasMinutes - 1;
+					const columns = this.#format.hasHours + this.#format.hasMinutes + this.#format.useDayPeriod;
 					const separatorWidth = 3;
 					const cellWidth = (100 - separators * separatorWidth) / columns;
 					const upTr = _fr0st_query.default.create("tr");
@@ -2549,7 +2539,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 					_fr0st_query.default.append(tbody, timeTr);
 					const downTr = _fr0st_query.default.create("tr");
 					_fr0st_query.default.append(tbody, downTr);
-					if (this.#hasHours) {
+					if (this.#format.hasHours) {
 						let increment;
 						let decrement;
 						const nextHour = initialDate.addHour();
@@ -2571,7 +2561,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 						renderTimeColumn(this.constructor.classes, this.constructor.icons, {
 							increment,
 							select: {
-								text: initialDate.format(this.#useDayPeriod ? "hh" : "HH"),
+								text: initialDate.format(this.#format.useDayPeriod ? "hh" : "HH"),
 								dataset: {
 									uiAction: "changeView",
 									uiTimeView: "hours"
@@ -2585,13 +2575,13 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 							downTr
 						});
 					}
-					if (this.#hasHours && this.#hasMinutes) renderTimeSeparator(this.constructor.classes, {
+					if (this.#format.hasHours && this.#format.hasMinutes) renderTimeSeparator(this.constructor.classes, {
 						separatorWidth,
 						upTr,
 						timeTr,
 						downTr
 					});
-					if (this.#hasMinutes) {
+					if (this.#format.hasMinutes) {
 						let increment;
 						let decrement;
 						const nextMinute = this.#clampStepping(initialDate.addMinutes(this.options.minuteStepping));
@@ -2627,7 +2617,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 							downTr
 						});
 					}
-					if (this.#useDayPeriod) {
+					if (this.#format.useDayPeriod) {
 						const periodUpTd = _fr0st_query.default.create("td", { style: { width: `${cellWidth}%` } });
 						_fr0st_query.default.append(upTr, periodUpTd);
 						const periodTd = _fr0st_query.default.create("td");
@@ -2662,17 +2652,17 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			const toolbarRow = _fr0st_query.default.create("div", { class: this.constructor.classes.toolbarRow });
 			if (!this.#useModal) _fr0st_query.default.addClass(toolbarRow, this.constructor.classes.toolbarPadding);
 			_fr0st_query.default.append(this.#menuNode, toolbarRow);
-			if (this.#hasYear) {
+			if (this.#format.hasYear) {
 				const toolbarDateContainer = _fr0st_query.default.create("div");
 				_fr0st_query.default.append(toolbarRow, toolbarDateContainer);
 				this.#toolbarYear = _fr0st_query.default.create("div", { class: this.constructor.classes.toolbarYear });
 				_fr0st_query.default.append(toolbarDateContainer, this.#toolbarYear);
-				if (this.#hasMonth) {
+				if (this.#format.hasMonth) {
 					this.#toolbarDate = _fr0st_query.default.create("div", { class: this.constructor.classes.toolbarDate });
 					_fr0st_query.default.append(toolbarDateContainer, this.#toolbarDate);
 				}
 			}
-			if (this.#hasHours) {
+			if (this.#format.hasHours) {
 				const toolbarTimeContainer = _fr0st_query.default.create("div");
 				_fr0st_query.default.append(toolbarRow, toolbarTimeContainer);
 				this.#toolbarTime = _fr0st_query.default.create("span", { class: this.constructor.classes.toolbarTime });
@@ -2692,7 +2682,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			const last = end.addYear();
 			let prev;
 			let next;
-			if (this.#isAfterMin(start)) prev = {
+			if (!this.#minDate || isAfterInstant(start, this.#minDate)) prev = {
 				dataset: {
 					uiAction: "prev",
 					uiUnit: "year",
@@ -2700,7 +2690,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 				},
 				attributes: { "aria-label": this.constructor.lang.prevDecade }
 			};
-			if (this.#isBeforeMax(end)) next = {
+			if (!this.#maxDate || isBeforeInstant(end, this.#maxDate)) next = {
 				dataset: {
 					uiAction: "next",
 					uiUnit: "year",
@@ -2736,7 +2726,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 							_fr0st_query.default.addClass(col, this.constructor.classes.disabled);
 						} else {
 							_fr0st_query.default.addClass(col, this.constructor.classes.action);
-							if (this.#minView === "years") _fr0st_query.default.setDataset(col, {
+							if (this.#format.minView === "years") _fr0st_query.default.setDataset(col, {
 								uiAction: "setDate",
 								uiYear: currentYear
 							});
@@ -2765,16 +2755,16 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			const panels = [this.#dateContainer, this.#timeContainer].filter(Boolean);
 			_fr0st_query.default.removeClass(panels, this.constructor.classes.panelTransition);
 			_fr0st_query.default.setStyle(panels, { height: "" });
-			this.#viewMode = this.#minView;
+			this.#viewMode = this.#format.minView;
 			this.#timeViewMode = null;
 			if (this.options.range && this.#range) this.#viewDate = this.#range[0];
 			else if (this.options.multiDate && this.#dates.length) this.#viewDate = this.#dates[0];
 			else if (this.#date) this.#viewDate = this.#date;
 			else {
 				this.#viewDate = this.#defaultDate;
-				this.#viewMode = this.#defaultView;
+				this.#viewMode = this.#format.defaultView;
 			}
-			if (this.#hasDate && this.#hasHours && !this.options.sideBySide) {
+			if (this.#format.hasDate && this.#format.hasHours && !this.options.sideBySide) {
 				_fr0st_query.default.detach(this.#timeContainer);
 				_fr0st_query.default.append(this.#container, this.#dateContainer);
 			}
@@ -2899,9 +2889,9 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 		*/
 		#updateValue() {
 			let value;
-			if (this.options.range) value = this.#range ? this.#range.map((date) => date.format(this.#format)).join(this.options.rangeSeparator) : "";
-			else if (this.options.multiDate) value = this.#dates.map((date) => date.format(this.#format)).join(this.options.multiDateSeparator);
-			else value = this.#date ? this.#date.format(this.#format) : "";
+			if (this.options.range) value = this.#range ? this.#range.map((date) => date.format(this.#format.pattern)).join(this.options.rangeSeparator) : "";
+			else if (this.options.multiDate) value = this.#dates.map((date) => date.format(this.#format.pattern)).join(this.options.multiDateSeparator);
+			else value = this.#date ? this.#date.format(this.#format.pattern) : "";
 			_fr0st_query.default.setValue(this.node, value);
 		}
 	};

@@ -1,3 +1,5 @@
+/** @import { DateTimePickerOptions } from './date-time-picker.js'; */
+
 const dayPeriods = {};
 const defaultFormats = {};
 const defaultDateFormats = {};
@@ -79,6 +81,110 @@ export function getDefaultTimeFormat(locale, hasDayPeriod = checkDayPeriod(local
     }
 
     return defaultTimeFormats[key];
+}
+
+/**
+ * Resolves the format and calendar views for a selection mode.
+ * @param {DateTimePickerOptions} options The picker options.
+ * @param {string} locale The resolved locale.
+ * @returns {object} The format, enabled fields and calendar views.
+ */
+export function getFormatInfo(options, locale) {
+    let useDayPeriod = checkDayPeriod(locale);
+    const pattern = options.format || (options.multiDate || options.range ?
+        getDefaultDateFormat(locale) :
+        getDefaultFormat(locale, useDayPeriod));
+
+    let hasYear = false;
+    let hasMonth = false;
+    let hasDate = false;
+    let hasHours = false;
+    let hasMinutes = false;
+
+    const tokens = pattern.matchAll(/([a-z])\1*|'[^']*'/ig);
+    for (const token of tokens) {
+        if (!token[1]) {
+            continue;
+        }
+
+        switch (token[1]) {
+            case 'y':
+            case 'Y':
+                hasYear = true;
+                break;
+            case 'M':
+            case 'L':
+                hasMonth = true;
+                break;
+            case 'd':
+            case 'D':
+                hasDate = true;
+                break;
+            case 'h':
+            case 'K':
+                useDayPeriod = true;
+                hasHours = true;
+                break;
+            case 'H':
+            case 'k':
+                useDayPeriod = false;
+                hasHours = true;
+                break;
+            case 'm':
+                hasMinutes = true;
+                break;
+        }
+    }
+
+    if (hasDate && !hasMonth) {
+        throw new Error('Date selector requires a month.');
+    }
+
+    if (hasMonth && !hasYear) {
+        throw new Error('Month selector requires a year.');
+    }
+
+    if (hasMinutes && !hasHours) {
+        throw new Error('Minute selector requires hours.');
+    }
+
+    if (hasHours && hasYear && !hasDate) {
+        throw new Error('Date/time selector requires a day of month.');
+    }
+
+    if (hasHours && options.multiDate) {
+        throw new Error('Time selector cannot be used with multiDate option.');
+    }
+
+    if (options.range) {
+        if (options.multiDate) {
+            throw new Error('Range selection cannot be used with multiDate option.');
+        }
+
+        if (!hasDate || hasHours) {
+            throw new Error('Range selection requires a date-only format with year, month, and day.');
+        }
+
+        if (typeof options.rangeSeparator !== 'string' || !options.rangeSeparator.length) {
+            throw new TypeError('rangeSeparator must be a nonempty string.');
+        }
+    }
+
+    const views = [];
+    if (hasDate) {
+        views.push('days');
+    }
+    if (hasMonth) {
+        views.push('months');
+    }
+    if (hasYear) {
+        views.push('years');
+    }
+
+    const minView = views[0];
+    const defaultView = views.includes(options.defaultView) ? options.defaultView : minView;
+
+    return { pattern, hasYear, hasMonth, hasDate, hasHours, hasMinutes, useDayPeriod, minView, defaultView };
 }
 
 /**

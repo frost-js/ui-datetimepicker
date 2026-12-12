@@ -3,8 +3,9 @@
 import DateTime from '@fr0st/datetime';
 import $ from '@fr0st/query';
 import { BaseComponent, generateId, Modal, Popper, waitForTransition } from '@fr0st/ui';
-import { isAfterDay, isAfterInstant, isAfterMonth, isAfterYear, isBeforeDay, isBeforeInstant, isBeforeMonth, isBeforeYear, isSameDay, isSameInstant, isSameMonth, isSameYear } from './comparisons.js';
-import { checkDayPeriod, getDefaultDateFormat, getDefaultFormat, getDefaultTimeFormat } from './formats.js';
+import { isAfterDay, isAfterInstant, isBeforeDay, isBeforeInstant, isSameDay, isSameMonth, isSameYear, isWithinBounds } from './comparisons.js';
+import { clampDate, clampStepping, parseDate } from './dates.js';
+import { getDefaultDateFormat, getDefaultFormat, getDefaultTimeFormat, getFormatInfo } from './formats.js';
 import { adjustDate, createGrid, createTable, getDateKey, getKeyboardDate, renderTimeColumn, renderTimeSeparator } from './helpers.js';
 
 const document = $.getContext();
@@ -208,22 +209,15 @@ export default class DateTimePicker extends BaseComponent {
     #dateOptions = null;
     #dates = [];
     #defaultDate = null;
-    #defaultView;
     #focusedDateItem = null;
     #focusedTimeItem = null;
     #form = null;
     #format;
-    #hasDate;
-    #hasHours;
-    #hasMinutes;
-    #hasMonth;
-    #hasYear;
     #keepDate;
     #lifecycleEvent = false;
     #maxDate = null;
     #menuNode = null;
     #minDate = null;
-    #minView;
     #modal = null;
     #observer = null;
     #open = false;
@@ -246,7 +240,6 @@ export default class DateTimePicker extends BaseComponent {
     #toolbarTime = null;
     #toolbarYear = null;
     #transitionId = 0;
-    #useDayPeriod;
     #useModal;
     #viewDate = null;
     #viewMode;
@@ -314,20 +307,10 @@ export default class DateTimePicker extends BaseComponent {
                 throw new RangeError('minuteStepping must be an integer between 1 and 60.');
             }
 
-            this.#useDayPeriod = checkDayPeriod(this.#dateOptions.locale);
-
-            this.#format = this.options.format;
-
-            if (!this.#format) {
-                this.#format = this.options.multiDate || this.options.range ?
-                    getDefaultDateFormat(this.#dateOptions.locale) :
-                    getDefaultFormat(this.#dateOptions.locale, this.#useDayPeriod);
-            }
-
             const mobile = /Android|webOS|iPhone|iPad|iPod/i.test(window.navigator.userAgent);
             this.#useModal = !this.options.inline && (this.options.modal || (this.options.mobileModal && mobile));
 
-            this.#checkFormat();
+            this.#format = getFormatInfo(this.options, this.#dateOptions.locale);
             this.#minDate = this.#parseDate(this.options.minDate);
             this.#maxDate = this.#parseDate(this.options.maxDate);
 
@@ -337,7 +320,7 @@ export default class DateTimePicker extends BaseComponent {
                 const id = this.#selectionId;
                 const range = this.#normalizeRange(
                     value.split(this.options.rangeSeparator)
-                        .map((part) => this.#makeDate(part)),
+                        .map((part) => this.#parseDate(part)),
                 );
 
                 if (this.node && id === this.#selectionId) {
@@ -346,10 +329,10 @@ export default class DateTimePicker extends BaseComponent {
             } else if (this.options.multiDate) {
                 this.#dates = this.#normalizeDates(
                     value.split(this.options.multiDateSeparator)
-                        .map((value) => this.#makeDate(value)),
+                        .map((value) => this.#parseDate(value)),
                 );
             } else {
-                this.#date = this.#clampStepping(this.#makeDate(value));
+                this.#date = this.#clampStepping(this.#parseDate(value));
 
                 if (!this.#date && this.options.useCurrent) {
                     this.#date = this.#now();
@@ -370,7 +353,7 @@ export default class DateTimePicker extends BaseComponent {
                 this.#defaultDate = this.#now();
             }
 
-            if (this.#hasHours && !this.#isValid(this.#defaultDate)) {
+            if (this.#format.hasHours && !this.#isValid(this.#defaultDate)) {
                 this.#defaultDate = this.#findValidTime(this.#defaultDate) || this.#defaultDate;
             }
 
@@ -786,143 +769,12 @@ export default class DateTimePicker extends BaseComponent {
     }
 
     /**
-     * Checks the format for date and time components.
-     */
-    #checkFormat() {
-        this.#hasYear = false;
-        this.#hasMonth = false;
-        this.#hasDate = false;
-        this.#hasHours = false;
-        this.#hasMinutes = false;
-
-        const tokens = this.#format.matchAll(/([a-z])\1*|'[^']*'/ig);
-        for (const token of tokens) {
-            if (!token[1]) {
-                continue;
-            }
-
-            switch (token[1]) {
-                case 'y':
-                case 'Y':
-                    this.#hasYear = true;
-                    break;
-                case 'M':
-                case 'L':
-                    this.#hasMonth = true;
-                    break;
-                case 'd':
-                case 'D':
-                    this.#hasDate = true;
-                    break;
-                case 'h':
-                case 'K':
-                    this.#useDayPeriod = true;
-                    this.#hasHours = true;
-                    break;
-                case 'H':
-                case 'k':
-                    this.#useDayPeriod = false;
-                    this.#hasHours = true;
-                    break;
-                case 'm':
-                    this.#hasMinutes = true;
-                    break;
-            }
-        }
-
-        if (this.#hasDate && !this.#hasMonth) {
-            throw new Error('Date selector requires a month.');
-        }
-
-        if (this.#hasMonth && !this.#hasYear) {
-            throw new Error('Month selector requires a year.');
-        }
-
-        if (this.#hasMinutes && !this.#hasHours) {
-            throw new Error('Minute selector requires hours.');
-        }
-
-        if (this.#hasHours && this.#hasYear && !this.#hasDate) {
-            throw new Error('Date/time selector requires a day of month.');
-        }
-
-        if (this.#hasHours && this.options.multiDate) {
-            throw new Error('Time selector cannot be used with multiDate option.');
-        }
-
-        if (this.options.range) {
-            if (this.options.multiDate) {
-                throw new Error('Range selection cannot be used with multiDate option.');
-            }
-
-            if (!this.#hasDate || this.#hasHours) {
-                throw new Error('Range selection requires a date-only format with year, month, and day.');
-            }
-
-            if (typeof this.options.rangeSeparator !== 'string' || !this.options.rangeSeparator.length) {
-                throw new TypeError('rangeSeparator must be a nonempty string.');
-            }
-        }
-
-        this.#defaultView = this.options.defaultView;
-
-        if (this.#hasDate) {
-            this.#minView = 'days';
-        } else if (this.#hasMonth) {
-            this.#minView = 'months';
-        } else if (this.#hasYear) {
-            this.#minView = 'years';
-        }
-
-        if (
-            !this.#defaultView ||
-            (this.#defaultView === 'days' && !this.#hasDate) ||
-            (this.#defaultView === 'months' && !this.#hasMonth) ||
-            (this.#defaultView === 'years' && !this.#hasYear) ||
-            !['days', 'months', 'years'].includes(this.#defaultView)
-        ) {
-            this.#defaultView = this.#minView;
-        }
-    }
-
-    /**
-     * Clamps a date between min and max dates.
-     * @param {DateTime} date The input date.
-     * @returns {DateTime} The clamped date.
-     */
-    #clampDate(date) {
-        if (!this.#isAfterMin(date)) {
-            date = this.#minDate;
-        }
-
-        if (!this.#isBeforeMax(date)) {
-            date = this.#maxDate;
-        }
-
-        return date;
-    }
-
-    /**
      * Clamps a date to the nearest stepping interval.
      * @param {DateTime|null} date The input date.
      * @returns {DateTime|null} The clamped date.
      */
     #clampStepping(date) {
-        if (!date || !this.#hasMinutes || this.options.minuteStepping === 1) {
-            return date;
-        }
-
-        const minutes = date.getMinutes();
-        const stepMinutes = Math.min(
-            $._toStep(minutes, this.options.minuteStepping),
-            60,
-        );
-
-        if (minutes !== stepMinutes) {
-            return date.withMinutes(stepMinutes);
-        }
-
-        return date;
+        return clampStepping(date, this.#format.hasMinutes ? this.options.minuteStepping : 1);
     }
 
     /**
@@ -967,11 +819,11 @@ export default class DateTimePicker extends BaseComponent {
             });
         }
 
-        if (this.#hasYear) {
+        if (this.#format.hasYear) {
             this.#eventsDate();
         }
 
-        if (this.#hasHours) {
+        if (this.#format.hasHours) {
             this.#eventsTime();
         }
 
@@ -1097,11 +949,11 @@ export default class DateTimePicker extends BaseComponent {
         const focusTime = () => {
             let focusSelector;
 
-            if (this.#hasHours) {
+            if (this.#format.hasHours) {
                 focusSelector = '[data-ui-action="changeView"][data-ui-time-view="hours"]';
-            } else if (this.#hasMinutes) {
+            } else if (this.#format.hasMinutes) {
                 focusSelector = '[data-ui-action="changeView"][data-ui-time-view="minutes"]';
-            } else if (this.#useDayPeriod) {
+            } else if (this.#format.useDayPeriod) {
                 focusSelector = '[data-ui-action="togglePeriod"]';
             }
 
@@ -1178,7 +1030,7 @@ export default class DateTimePicker extends BaseComponent {
                         let dates;
                         let granularity;
 
-                        switch (this.#minView) {
+                        switch (this.#format.minView) {
                             case 'years':
                                 granularity = 'year';
                                 break;
@@ -1191,8 +1043,8 @@ export default class DateTimePicker extends BaseComponent {
                         }
 
                         if (this.#isCurrent(tempDate, { granularity })) {
-                            const key = getDateKey(tempDate, this.#minView);
-                            dates = this.#dates.filter((date) => getDateKey(date, this.#minView) !== key);
+                            const key = getDateKey(tempDate, this.#format.minView);
+                            dates = this.#dates.filter((date) => getDateKey(date, this.#format.minView) !== key);
                         } else {
                             dates = this.#dates.concat([tempDate]);
                         }
@@ -1205,9 +1057,9 @@ export default class DateTimePicker extends BaseComponent {
                             return;
                         }
                     } else {
-                        tempDate = this.#clampDate(tempDate);
+                        tempDate = clampDate(tempDate, this.#minDate, this.#maxDate);
 
-                        if (this.#hasHours && !this.#isValid(tempDate)) {
+                        if (this.#format.hasHours && !this.#isValid(tempDate)) {
                             tempDate = this.#findValidTime(tempDate);
                             if (!tempDate || !this.node) {
                                 return;
@@ -1222,7 +1074,7 @@ export default class DateTimePicker extends BaseComponent {
                             return;
                         }
 
-                        if (this.#hasHours) {
+                        if (this.#format.hasHours) {
                             if (this.options.sideBySide) {
                                 focusTime();
                             } else {
@@ -1402,10 +1254,7 @@ export default class DateTimePicker extends BaseComponent {
                 return;
             }
 
-            if (
-                !this.#isBeforeMax(tempView, { granularity: this.options.range ? 'day' : null, allowSame: true }) ||
-                !this.#isAfterMin(tempView, { granularity: this.options.range ? 'day' : null, allowSame: true })
-            ) {
+            if (!isWithinBounds(tempView, this.#minDate, this.#maxDate, this.options.range ? 'day' : null)) {
                 return;
             }
 
@@ -1536,9 +1385,9 @@ export default class DateTimePicker extends BaseComponent {
 
                     this.#timeViewMode = null;
 
-                    if (this.#hasMinutes) {
+                    if (this.#format.hasMinutes) {
                         focusSelector = '[data-ui-action="changeView"][data-ui-time-view="minutes"]';
-                    } else if (this.#useDayPeriod) {
+                    } else if (this.#format.useDayPeriod) {
                         focusSelector = '[data-ui-action="togglePeriod"]';
                     }
 
@@ -1550,7 +1399,7 @@ export default class DateTimePicker extends BaseComponent {
 
                     this.#timeViewMode = null;
 
-                    if (this.#useDayPeriod) {
+                    if (this.#format.useDayPeriod) {
                         focusSelector = '[data-ui-action="togglePeriod"]';
                     }
 
@@ -1585,7 +1434,7 @@ export default class DateTimePicker extends BaseComponent {
                     });
                     return;
                 case 'close':
-                    if (!this.#date && !this.#hasDate) {
+                    if (!this.#date && !this.#format.hasDate) {
                         this.#setDate(this.#viewDate);
 
                         if (!this.node) {
@@ -1832,56 +1681,6 @@ export default class DateTimePicker extends BaseComponent {
     }
 
     /**
-     * Determines whether a date is after the minimum date.
-     * @param {DateTime} date The date to test.
-     * @param {object} [options] The options for how to compare the dates.
-     * @param {string} [options.granularity] The level of granularity to use for comparison.
-     * @param {boolean} [options.allowSame=false] Whether to also allow same check.
-     * @returns {boolean} Whether the date is between min/max.
-     */
-    #isAfterMin(date, { granularity = null, allowSame = false } = {}) {
-        if (!this.#minDate) {
-            return true;
-        }
-
-        switch (granularity) {
-            case 'day':
-                return (allowSame && isSameDay(date, this.#minDate)) || isAfterDay(date, this.#minDate);
-            case 'month':
-                return (allowSame && isSameMonth(date, this.#minDate)) || isAfterMonth(date, this.#minDate);
-            case 'year':
-                return (allowSame && isSameYear(date, this.#minDate)) || isAfterYear(date, this.#minDate);
-            default:
-                return (allowSame && isSameInstant(date, this.#minDate)) || isAfterInstant(date, this.#minDate);
-        }
-    }
-
-    /**
-     * Determines whether a date is before the maximum date.
-     * @param {DateTime} date The date to test.
-     * @param {object} [options] The options for how to compare the dates.
-     * @param {string} [options.granularity] The level of granularity to use for comparison.
-     * @param {boolean} [options.allowSame=false] Whether to also allow same check.
-     * @returns {boolean} Whether the date is between min/max.
-     */
-    #isBeforeMax(date, { granularity = null, allowSame = false } = {}) {
-        if (!this.#maxDate) {
-            return true;
-        }
-
-        switch (granularity) {
-            case 'day':
-                return (allowSame && isSameDay(date, this.#maxDate)) || isBeforeDay(date, this.#maxDate);
-            case 'month':
-                return (allowSame && isSameMonth(date, this.#maxDate)) || isBeforeMonth(date, this.#maxDate);
-            case 'year':
-                return (allowSame && isSameYear(date, this.#maxDate)) || isBeforeYear(date, this.#maxDate);
-            default:
-                return (allowSame && isSameInstant(date, this.#maxDate)) || isBeforeInstant(date, this.#maxDate);
-        }
-    }
-
-    /**
      * Determines whether a date is a "current" date.
      * @param {DateTime} date The date to test.
      * @param {object} [options] The options for how to compare the dates.
@@ -1940,21 +1739,7 @@ export default class DateTimePicker extends BaseComponent {
             return false;
         }
 
-        let minMaxGranularity;
-
-        switch (granularity) {
-            case 'year':
-            case 'month':
-            case 'day':
-                minMaxGranularity = granularity;
-                break;
-        }
-
-        if (!this.#isAfterMin(date, { granularity: minMaxGranularity, allowSame: true })) {
-            return false;
-        }
-
-        if (!this.#isBeforeMax(date, { granularity: minMaxGranularity, allowSame: true })) {
+        if (!isWithinBounds(date, this.#minDate, this.#maxDate, granularity)) {
             return false;
         }
 
@@ -1980,7 +1765,7 @@ export default class DateTimePicker extends BaseComponent {
             return false;
         }
 
-        if (granularity === 'day' || !this.#hasHours) {
+        if (granularity === 'day' || !this.#format.hasHours) {
             return true;
         }
 
@@ -1989,41 +1774,6 @@ export default class DateTimePicker extends BaseComponent {
         }
 
         return true;
-    }
-
-    /**
-     * Creates a new DateTime object from format.
-     * @param {string} date The date string.
-     * @returns {DateTime|null} The new DateTime.
-     */
-    #makeDate(date) {
-        if (date === null) {
-            return date;
-        }
-
-        date = `${date}`.trim();
-
-        if (date === '') {
-            return null;
-        }
-
-        const formats = [this.#format, ...this.options.altFormats];
-
-        for (const format of formats) {
-            try {
-                const newDate = DateTime.fromFormat(format, date, this.#dateOptions);
-
-                if (!newDate.isValid) {
-                    continue;
-                }
-
-                return newDate;
-            } catch {
-                // A format mismatch may still match one of the alternate formats.
-            }
-        }
-
-        return null;
     }
 
     /**
@@ -2040,7 +1790,7 @@ export default class DateTimePicker extends BaseComponent {
             }
 
             if (date && this.#isValid(date)) {
-                unique.set(getDateKey(date, this.#minView), date);
+                unique.set(getDateKey(date, this.#format.minView), date);
             }
         }
 
@@ -2083,40 +1833,7 @@ export default class DateTimePicker extends BaseComponent {
      * @returns {DateTime|null} The parsed date, or null for missing or invalid input.
      */
     #parseDate(date) {
-        if (date === null || date === undefined || date === '') {
-            return null;
-        }
-
-        if (date instanceof DateTime) {
-            return date.isValid && Number.isFinite(date.getTimestamp()) ?
-                date.withLocale(this.#dateOptions.locale).withTimeZone(this.#dateOptions.timeZone) :
-                null;
-        }
-
-        if (typeof date === 'string') {
-            return this.#makeDate(date);
-        }
-
-        let parsed;
-
-        try {
-            if (date instanceof Date && Number.isFinite(date.getTime())) {
-                parsed = DateTime.fromDate(date, this.#dateOptions);
-            } else if (typeof date === 'number' && Number.isFinite(date)) {
-                parsed = DateTime.fromTimestamp(date, this.#dateOptions);
-            } else if (
-                Array.isArray(date) &&
-                date.length &&
-                date.length <= 7 &&
-                date.every((value) => Number.isFinite(value))
-            ) {
-                parsed = DateTime.fromArray(date, this.#dateOptions);
-            }
-        } catch {
-            return null;
-        }
-
-        return parsed?.isValid && Number.isFinite(parsed.getTimestamp()) ? parsed : null;
+        return parseDate(date, this.#format.pattern, this.options.altFormats, this.#dateOptions);
     }
 
     /**
@@ -2188,7 +1905,7 @@ export default class DateTimePicker extends BaseComponent {
             const committed = this.getDate();
             const range = this.#normalizeRange(
                 value.split(options.rangeSeparator)
-                    .map((part) => this.#makeDate(part)),
+                    .map((part) => this.#parseDate(part)),
             );
 
             if (!this.node || id !== this.#selectionId) {
@@ -2205,7 +1922,7 @@ export default class DateTimePicker extends BaseComponent {
             }
         } else if (options.multiDate) {
             const parsed = value.split(options.multiDateSeparator)
-                .map((part) => this.#makeDate(part));
+                .map((part) => this.#parseDate(part));
             const dates = this.#normalizeDates(parsed);
 
             valid = dates.length > 0;
@@ -2214,7 +1931,7 @@ export default class DateTimePicker extends BaseComponent {
                 this.#dates = dates;
             }
         } else {
-            const date = this.#clampStepping(this.#makeDate(value));
+            const date = this.#clampStepping(this.#parseDate(value));
             valid = date && this.#isValid(date);
 
             if (valid || !value || (normalize && options.keepInvalid)) {
@@ -2262,7 +1979,7 @@ export default class DateTimePicker extends BaseComponent {
         try {
             if (this.options.range) {
                 const lang = this.constructor.lang;
-                const format = this.options.ariaFormat || this.#format;
+                const format = this.options.ariaFormat || this.#format.pattern;
                 let status = lang.selectRangeStart;
 
                 if (this.#rangeStart) {
@@ -2281,7 +1998,7 @@ export default class DateTimePicker extends BaseComponent {
                 if (this.options.showToolbar) {
                     const dates = this.#rangeStart ? [this.#rangeStart] : this.#range;
                     const value = dates ?
-                        dates.map((date) => date.format(this.#format))
+                        dates.map((date) => date.format(this.#format.pattern))
                             .join(this.options.rangeSeparator) :
                         '- -';
 
@@ -2292,41 +2009,41 @@ export default class DateTimePicker extends BaseComponent {
                 $.setProperty(this.#setBtn, 'disabled', !this.#isEditable() || Boolean(this.#rangeStart));
             } else if (this.options.showToolbar) {
                 if (this.#date) {
-                    if (this.#hasYear) {
+                    if (this.#format.hasYear) {
                         $.setText(this.#toolbarYear, this.#date.format('yyyy'));
                     }
 
-                    if (this.#hasDate) {
+                    if (this.#format.hasDate) {
                         $.setText(this.#toolbarDate, this.#date.format('LLL d'));
-                    } else if (this.#hasMonth) {
+                    } else if (this.#format.hasMonth) {
                         $.setText(this.#toolbarDate, this.#date.format('LLL'));
                     }
 
-                    if (this.#hasHours) {
-                        const timeFormat = getDefaultTimeFormat(this.#dateOptions.locale, this.#useDayPeriod);
+                    if (this.#format.hasHours) {
+                        const timeFormat = getDefaultTimeFormat(this.#dateOptions.locale, this.#format.useDayPeriod);
 
                         $.setText(this.#toolbarTime, this.#date.format(timeFormat));
                     }
                 } else {
-                    if (this.#hasYear) {
+                    if (this.#format.hasYear) {
                         $.setText(this.#toolbarYear, '-');
                     }
 
-                    if (this.#hasDate) {
+                    if (this.#format.hasDate) {
                         $.setText(this.#toolbarDate, '- -');
-                    } else if (this.#hasMonth) {
+                    } else if (this.#format.hasMonth) {
                         $.setText(this.#toolbarDate, '-');
                     }
 
-                    if (this.#hasHours) {
-                        const timeFormat = this.#useDayPeriod ? '-:- -' : '-:-';
+                    if (this.#format.hasHours) {
+                        const timeFormat = this.#format.useDayPeriod ? '-:- -' : '-:-';
 
                         $.setText(this.#toolbarTime, timeFormat);
                     }
                 }
             }
 
-            if (this.#hasYear && $.isConnected(this.#dateContainer)) {
+            if (this.#format.hasYear && $.isConnected(this.#dateContainer)) {
                 this.#refreshDate(notify);
 
                 if (!this.node) {
@@ -2334,7 +2051,7 @@ export default class DateTimePicker extends BaseComponent {
                 }
             }
 
-            if (this.#hasHours && $.isConnected(this.#timeContainer)) {
+            if (this.#format.hasHours && $.isConnected(this.#timeContainer)) {
                 this.#refreshTime(notify);
 
                 if (!this.node) {
@@ -2342,7 +2059,7 @@ export default class DateTimePicker extends BaseComponent {
                 }
             }
 
-            if (this.#hasYear && this.#hasHours && !this.options.sideBySide && this.#isEditable()) {
+            if (this.#format.hasYear && this.#format.hasHours && !this.options.sideBySide && this.#isEditable()) {
                 const showDate = $.findOne('[data-ui-action="showDate"]', this.#showDateTable);
                 const showTime = $.findOne('[data-ui-action="showTime"]', this.#showTimeTable);
 
@@ -2431,7 +2148,7 @@ export default class DateTimePicker extends BaseComponent {
             return;
         }
 
-        if (this.#hasHours && !this.options.sideBySide) {
+        if (this.#format.hasHours && !this.options.sideBySide) {
             if (this.#useModal) {
                 $.prepend(this.#dateContainer, this.#showTimeTable);
             } else {
@@ -2439,7 +2156,7 @@ export default class DateTimePicker extends BaseComponent {
             }
         }
 
-        if (this.options.showClose && !this.#useModal && !this.options.inline && !this.#hasHours) {
+        if (this.options.showClose && !this.#useModal && !this.options.inline && !this.#format.hasHours) {
             $.append(this.#dateContainer, this.#closeTable);
         }
 
@@ -2526,7 +2243,7 @@ export default class DateTimePicker extends BaseComponent {
         this.#focusedTimeItem = null;
         $.empty(this.#timeContainer);
 
-        if (this.#hasDate && !this.options.sideBySide) {
+        if (this.#format.hasDate && !this.options.sideBySide) {
             $.append(this.#timeContainer, this.#showDateTable);
         }
 
@@ -2583,7 +2300,7 @@ export default class DateTimePicker extends BaseComponent {
             attributes: {
                 'id': menuId,
                 'role': this.options.inline ? 'group' : 'dialog',
-                'aria-label': this.#hasHours ? this.constructor.lang.selectDateTime : this.constructor.lang.selectDate,
+                'aria-label': this.#format.hasHours ? this.constructor.lang.selectDateTime : this.constructor.lang.selectDate,
             },
         });
 
@@ -2626,27 +2343,27 @@ export default class DateTimePicker extends BaseComponent {
 
         $.append(this.#menuNode, this.#container);
 
-        if (this.#hasYear) {
+        if (this.#format.hasYear) {
             this.#dateContainer = $.create('div', {
                 class: this.constructor.classes.column,
             });
 
-            if (!this.#hasHours || this.options.sideBySide) {
+            if (!this.#format.hasHours || this.options.sideBySide) {
                 $.append(this.#container, this.#dateContainer);
             }
         }
 
-        if (this.#hasHours) {
+        if (this.#format.hasHours) {
             this.#timeContainer = $.create('div', {
                 class: this.constructor.classes.column,
             });
 
-            if (!this.#hasDate || this.options.sideBySide) {
+            if (!this.#format.hasDate || this.options.sideBySide) {
                 $.append(this.#container, this.#timeContainer);
             }
         }
 
-        if (this.#hasDate && this.#hasHours) {
+        if (this.#format.hasDate && this.#format.hasHours) {
             if (!this.options.sideBySide) {
                 this.#showTimeTable = createTable(this.constructor.classes, this.constructor.icons, {
                     body: (tbody) => {
@@ -2765,7 +2482,7 @@ export default class DateTimePicker extends BaseComponent {
         let prev;
         let next;
 
-        if (this.#isAfterMin(start)) {
+        if (!this.#minDate || isAfterInstant(start, this.#minDate)) {
             prev = {
                 dataset: {
                     uiAction: 'prev',
@@ -2777,7 +2494,7 @@ export default class DateTimePicker extends BaseComponent {
             };
         }
 
-        if (this.#isBeforeMax(end)) {
+        if (!this.#maxDate || isBeforeInstant(end, this.#maxDate)) {
             next = {
                 dataset: {
                     uiAction: 'next',
@@ -3099,9 +2816,9 @@ export default class DateTimePicker extends BaseComponent {
 
         if (this.options.range) {
             titleText = this.constructor.lang.selectRange;
-        } else if (!this.#hasHours) {
+        } else if (!this.#format.hasHours) {
             titleText = this.constructor.lang.selectDate;
-        } else if (!this.#hasDate) {
+        } else if (!this.#format.hasDate) {
             titleText = this.constructor.lang.selectTime;
         } else {
             titleText = this.constructor.lang.selectDateTime;
@@ -3168,7 +2885,7 @@ export default class DateTimePicker extends BaseComponent {
         let prev;
         let next;
 
-        if (this.#isAfterMin(start)) {
+        if (!this.#minDate || isAfterInstant(start, this.#minDate)) {
             prev = {
                 dataset: {
                     uiAction: 'prev',
@@ -3180,7 +2897,7 @@ export default class DateTimePicker extends BaseComponent {
             };
         }
 
-        if (this.#isBeforeMax(end)) {
+        if (!this.#maxDate || isBeforeInstant(end, this.#maxDate)) {
             next = {
                 dataset: {
                     uiAction: 'next',
@@ -3236,7 +2953,7 @@ export default class DateTimePicker extends BaseComponent {
                         $.addClass(col, this.constructor.classes.disabled);
                     } else {
                         $.addClass(col, this.constructor.classes.action);
-                        if (this.#minView === 'months') {
+                        if (this.#format.minView === 'months') {
                             $.setDataset(col, {
                                 uiAction: 'setDate',
                                 uiYear: current.getYear(),
@@ -3281,8 +2998,8 @@ export default class DateTimePicker extends BaseComponent {
         const table = createTable(this.constructor.classes, this.constructor.icons, {
             borderless: true,
             body: (tbody) => {
-                const separators = this.#hasHours + this.#hasMinutes - 1;
-                const columns = this.#hasHours + this.#hasMinutes + this.#useDayPeriod;
+                const separators = this.#format.hasHours + this.#format.hasMinutes - 1;
+                const columns = this.#format.hasHours + this.#format.hasMinutes + this.#format.useDayPeriod;
                 const separatorWidth = 3;
                 const cellWidth = (100 - (separators * separatorWidth)) / columns;
 
@@ -3298,7 +3015,7 @@ export default class DateTimePicker extends BaseComponent {
 
                 $.append(tbody, downTr);
 
-                if (this.#hasHours) {
+                if (this.#format.hasHours) {
                     let increment;
                     let decrement;
 
@@ -3333,7 +3050,7 @@ export default class DateTimePicker extends BaseComponent {
                     renderTimeColumn(this.constructor.classes, this.constructor.icons, {
                         increment,
                         select: {
-                            text: initialDate.format(this.#useDayPeriod ? 'hh' : 'HH'),
+                            text: initialDate.format(this.#format.useDayPeriod ? 'hh' : 'HH'),
                             dataset: {
                                 uiAction: 'changeView',
                                 uiTimeView: 'hours',
@@ -3350,11 +3067,11 @@ export default class DateTimePicker extends BaseComponent {
                     });
                 }
 
-                if (this.#hasHours && this.#hasMinutes) {
+                if (this.#format.hasHours && this.#format.hasMinutes) {
                     renderTimeSeparator(this.constructor.classes, { separatorWidth, upTr, timeTr, downTr });
                 }
 
-                if (this.#hasMinutes) {
+                if (this.#format.hasMinutes) {
                     let increment;
                     let decrement;
 
@@ -3406,7 +3123,7 @@ export default class DateTimePicker extends BaseComponent {
                     });
                 }
 
-                if (this.#useDayPeriod) {
+                if (this.#format.useDayPeriod) {
                     const periodUpTd = $.create('td', {
                         style: {
                             width: `${cellWidth}%`,
@@ -3472,7 +3189,7 @@ export default class DateTimePicker extends BaseComponent {
 
         $.append(this.#menuNode, toolbarRow);
 
-        if (this.#hasYear) {
+        if (this.#format.hasYear) {
             const toolbarDateContainer = $.create('div');
 
             $.append(toolbarRow, toolbarDateContainer);
@@ -3483,7 +3200,7 @@ export default class DateTimePicker extends BaseComponent {
 
             $.append(toolbarDateContainer, this.#toolbarYear);
 
-            if (this.#hasMonth) {
+            if (this.#format.hasMonth) {
                 this.#toolbarDate = $.create('div', {
                     class: this.constructor.classes.toolbarDate,
                 });
@@ -3492,7 +3209,7 @@ export default class DateTimePicker extends BaseComponent {
             }
         }
 
-        if (this.#hasHours) {
+        if (this.#format.hasHours) {
             const toolbarTimeContainer = $.create('div');
 
             $.append(toolbarRow, toolbarTimeContainer);
@@ -3522,7 +3239,7 @@ export default class DateTimePicker extends BaseComponent {
         let prev;
         let next;
 
-        if (this.#isAfterMin(start)) {
+        if (!this.#minDate || isAfterInstant(start, this.#minDate)) {
             prev = {
                 dataset: {
                     uiAction: 'prev',
@@ -3535,7 +3252,7 @@ export default class DateTimePicker extends BaseComponent {
             };
         }
 
-        if (this.#isBeforeMax(end)) {
+        if (!this.#maxDate || isBeforeInstant(end, this.#maxDate)) {
             next = {
                 dataset: {
                     uiAction: 'next',
@@ -3593,7 +3310,7 @@ export default class DateTimePicker extends BaseComponent {
                         $.addClass(col, this.constructor.classes.disabled);
                     } else {
                         $.addClass(col, this.constructor.classes.action);
-                        if (this.#minView === 'years') {
+                        if (this.#format.minView === 'years') {
                             $.setDataset(col, {
                                 uiAction: 'setDate',
                                 uiYear: currentYear,
@@ -3638,7 +3355,7 @@ export default class DateTimePicker extends BaseComponent {
         $.removeClass(panels, this.constructor.classes.panelTransition);
         $.setStyle(panels, { height: '' });
 
-        this.#viewMode = this.#minView;
+        this.#viewMode = this.#format.minView;
         this.#timeViewMode = null;
 
         if (this.options.range && this.#range) {
@@ -3649,10 +3366,10 @@ export default class DateTimePicker extends BaseComponent {
             this.#viewDate = this.#date;
         } else {
             this.#viewDate = this.#defaultDate;
-            this.#viewMode = this.#defaultView;
+            this.#viewMode = this.#format.defaultView;
         }
 
-        if (this.#hasDate && this.#hasHours && !this.options.sideBySide) {
+        if (this.#format.hasDate && this.#format.hasHours && !this.options.sideBySide) {
             $.detach(this.#timeContainer);
             $.append(this.#container, this.#dateContainer);
         }
@@ -3865,15 +3582,15 @@ export default class DateTimePicker extends BaseComponent {
 
         if (this.options.range) {
             value = this.#range ?
-                this.#range.map((date) => date.format(this.#format))
+                this.#range.map((date) => date.format(this.#format.pattern))
                     .join(this.options.rangeSeparator) :
                 '';
         } else if (this.options.multiDate) {
             value = this.#dates
-                .map((date) => date.format(this.#format))
+                .map((date) => date.format(this.#format.pattern))
                 .join(this.options.multiDateSeparator);
         } else {
-            value = this.#date ? this.#date.format(this.#format) : '';
+            value = this.#date ? this.#date.format(this.#format.pattern) : '';
         }
 
         $.setValue(this.node, value);

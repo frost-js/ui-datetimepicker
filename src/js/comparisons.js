@@ -119,3 +119,28 @@ export function isSameInstant(a, b) {
 export function isSameYear(a, b) {
     return a.getYear() === b.getYear();
 }
+
+/**
+ * Checks inclusive bounds at the displayed calendar precision or the exact instant.
+ * @param {DateTime} date The date to test.
+ * @param {DateTime|null} min The lower bound.
+ * @param {DateTime|null} max The upper bound.
+ * @param {string} [granularity] The unit to compare.
+ * @returns {boolean} Whether the date falls within both bounds.
+ */
+export function isWithinBounds(date, min, max, granularity) {
+    switch (granularity) {
+        case 'year':
+            return (!min || isSameYear(date, min) || isAfterYear(date, min)) &&
+                (!max || isSameYear(date, max) || isBeforeYear(date, max));
+        case 'month':
+            return (!min || isSameMonth(date, min) || isAfterMonth(date, min)) &&
+                (!max || isSameMonth(date, max) || isBeforeMonth(date, max));
+        case 'day':
+            return (!min || isSameDay(date, min) || isAfterDay(date, min)) &&
+                (!max || isSameDay(date, max) || isBeforeDay(date, max));
+        default:
+            return (!min || isSameInstant(date, min) || isAfterInstant(date, min)) &&
+                (!max || isSameInstant(date, max) || isBeforeInstant(date, max));
+    }
+}
