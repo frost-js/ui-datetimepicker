@@ -831,7 +831,6 @@ var DateTimePicker = class extends BaseComponent {
 	#defaultDate = null;
 	#focusedDateItem = null;
 	#focusedTimeItem = null;
-	#form = null;
 	#format;
 	#keepDate;
 	#lifecycleEvent = false;
@@ -906,7 +905,6 @@ var DateTimePicker = class extends BaseComponent {
 				"aria-expanded",
 				"aria-haspopup"
 			].map((name) => [name, $.getAttribute(node, name)]));
-			this.#form = $.getProperty(node, "form");
 			this.#dateOptions = {
 				locale: this.options.locale || DateTime.getDefaultLocale(),
 				timeZone: this.options.timeZone || DateTime.getDefaultTimeZone()
@@ -995,7 +993,6 @@ var DateTimePicker = class extends BaseComponent {
 		this.#dateItems = [];
 		this.#focusedDateItem = null;
 		this.#focusedTimeItem = null;
-		this.#form = null;
 		this.#menuNode = null;
 		this.#modal = null;
 		this.#observer = null;
@@ -1025,10 +1022,7 @@ var DateTimePicker = class extends BaseComponent {
 	* @returns {DateTime|DateRange|DateTime[]|null} The committed date(s).
 	*/
 	getDate() {
-		let committed;
-		if (this.options.range) committed = this.#range;
-		else committed = this.options.multiDate ? this.#dates : this.#date;
-		const date = this.#useModal && this.#open ? this.#originalDate : committed;
+		const date = this.#useModal && this.#open ? this.#originalDate : this.#getSelection();
 		return Array.isArray(date) ? date.slice() : date;
 	}
 	/**
@@ -1092,9 +1086,7 @@ var DateTimePicker = class extends BaseComponent {
 			this.#refresh();
 			return;
 		}
-		if (this.options.range) this.#setRange(this.getDate());
-		else if (this.options.multiDate) this.#setDates(this.#dates);
-		else this.#setDate(this.#date);
+		this.#setSelection(this.options.range ? this.getDate() : this.#getSelection());
 	}
 	/**
 	* Sets the current date(s).
@@ -1103,18 +1095,18 @@ var DateTimePicker = class extends BaseComponent {
 	setDate(date) {
 		if (this.options.range) {
 			if (date === null || date === void 0) {
-				this.#setRange(null);
+				this.#setSelection(null);
 				return;
 			}
 			if (!Array.isArray(date) || date.length !== 2) throw new TypeError("Range selection requires exactly two dates or null.");
 			const range = date.map((date) => this.#parseDate(date));
-			this.#setRange(range);
+			this.#setSelection(range);
 		} else if (this.options.multiDate) {
 			const dates = this.#parseDates(date);
-			this.#setDates(dates);
+			this.#setSelection(dates);
 		} else {
 			date = this.#parseDate(date);
-			this.#setDate(date);
+			this.#setSelection(date);
 		}
 	}
 	/**
@@ -1222,7 +1214,7 @@ var DateTimePicker = class extends BaseComponent {
 		this.listen(this.node, "input.ui.datetimepicker", () => {
 			if (this.node) this.#readInput(false);
 		});
-		if (this.#form) this.listen(this.#form, "reset.ui.datetimepicker", (event) => {
+		this.listenFormReset((event) => {
 			this.afterFormReset(event, () => {
 				this.#date = null;
 				this.#dates = [];
@@ -1332,7 +1324,7 @@ var DateTimePicker = class extends BaseComponent {
 						tempDate = tempDate.startOfDay();
 						if (!this.#isValid(tempDate, { granularity: "day" }) || !this.#isEditable() || id !== this.#selectionId) return;
 						this.#viewDate = tempDate;
-						if (this.#rangeStart) this.#setRange([this.#rangeStart, tempDate], { updateValue });
+						if (this.#rangeStart) this.#setSelection([this.#rangeStart, tempDate], { updateValue });
 						else {
 							this.#rangeStart = tempDate;
 							++this.#selectionId;
@@ -1360,7 +1352,7 @@ var DateTimePicker = class extends BaseComponent {
 							dates = this.#dates.filter((date) => getDateKey(date, this.#format.minView) !== key);
 						} else dates = this.#dates.concat([tempDate]);
 						this.#viewDate = tempDate;
-						this.#setDates(dates, { updateValue });
+						this.#setSelection(dates, { updateValue });
 						if (!this.node) return;
 					} else {
 						tempDate = clampDate(tempDate, this.#minDate, this.#maxDate);
@@ -1369,7 +1361,7 @@ var DateTimePicker = class extends BaseComponent {
 							if (!tempDate || !this.node) return;
 						}
 						this.#viewDate = tempDate;
-						this.#setDate(tempDate, { updateValue });
+						this.#setSelection(tempDate, { updateValue });
 						if (!this.node) return;
 						if (this.#format.hasHours) {
 							if (this.options.sideBySide) focusTime();
@@ -1502,11 +1494,8 @@ var DateTimePicker = class extends BaseComponent {
 				this.#keepDate = false;
 				return false;
 			}
-			if (this.#keepDate) {
-				if (this.options.range) this.#setRange(this.#range);
-				else if (this.options.multiDate) this.#setDates(this.#dates);
-				else this.#setDate(this.#date);
-			} else if (this.options.range) {
+			if (this.#keepDate) this.#setSelection(this.#getSelection());
+			else if (this.options.range) {
 				this.#range = this.#originalDate?.slice() || null;
 				++this.#selectionId;
 			} else if (this.options.multiDate) this.#dates = this.#originalDate.slice();
@@ -1585,7 +1574,7 @@ var DateTimePicker = class extends BaseComponent {
 					return;
 				case "close":
 					if (!this.#date && !this.#format.hasDate) {
-						this.#setDate(this.#viewDate);
+						this.#setSelection(this.#viewDate);
 						if (!this.node) return;
 					}
 					$.focus(this.node);
@@ -1593,7 +1582,7 @@ var DateTimePicker = class extends BaseComponent {
 					return;
 				default: return;
 			}
-			this.#setDate(tempDate, { updateValue });
+			this.#setSelection(tempDate, { updateValue });
 			if (!this.node) return;
 			if (focusSelector) {
 				const focusNode = $.findOne(focusSelector, this.#timeContainer);
@@ -1662,7 +1651,7 @@ var DateTimePicker = class extends BaseComponent {
 			const newDate = !this.#date || !tempDate.isSame(this.#date);
 			if (newDate || focusSelector) event.preventDefault();
 			if (newDate) {
-				this.#setDate(tempDate, { updateValue });
+				this.#setSelection(tempDate, { updateValue });
 				if (!this.node) return;
 			}
 			if (focusSelector) {
@@ -1737,6 +1726,13 @@ var DateTimePicker = class extends BaseComponent {
 		if (time) this.#focusedTimeItem = item;
 		else this.#focusedDateItem = item;
 		$.setAttribute(item, { tabindex: 0 });
+	}
+	/**
+	* @returns {DateTime|DateRange|DateTime[]|null} The active selection, including unconfirmed modal edits.
+	*/
+	#getSelection() {
+		if (this.options.range) return this.#range;
+		return this.options.multiDate ? this.#dates : this.#date;
 	}
 	/**
 	* Determines whether a date is a "current" date.
@@ -2735,89 +2731,40 @@ var DateTimePicker = class extends BaseComponent {
 		}
 	}
 	/**
-	* Sets the current date.
-	* @param {DateTime|null} [date] The input date.
-	* @param {object} [options] The options for setting the date.
-	* @param {boolean} [options.updateValue=true] Whether to update the value.
+	* Validates a single date, multiple dates or a range, and commits the selection once.
+	* @param {DateTime|(DateTime|null)[]|null} selection The parsed selection for the current mode.
+	* @param {object} [options] The assignment options.
+	* @param {boolean} [options.updateValue=true] Whether to commit the selection to the native input.
 	*/
-	#setDate(date, { updateValue = true } = {}) {
+	#setSelection(selection, { updateValue = true } = {}) {
 		if (!this.#isEditable()) return;
-		date = this.#clampStepping(date);
-		if (date && !this.#isValid(date)) date = null;
-		if (!this.node) return;
+		const { range, multiDate } = this.options;
+		const selectionId = this.#selectionId;
+		if (range) selection = this.#normalizeRange(selection);
+		else if (multiDate) selection = this.#normalizeDates(selection);
+		else {
+			selection = this.#clampStepping(selection);
+			if (selection && !this.#isValid(selection)) selection = null;
+		}
+		if (!this.#isEditable() || selectionId !== this.#selectionId) return;
 		const oldDate = this.getDate();
 		const oldValue = $.getValue(this.node);
 		const id = ++this.#selectionId;
-		this.#date = date;
+		if (range) {
+			this.#range = selection;
+			this.#rangeStart = null;
+		} else if (multiDate) this.#dates = selection;
+		else this.#date = selection;
 		if (updateValue) {
 			this.#updateValue();
-			if (this.#useModal && this.#open) this.#originalDate = date;
+			if (this.#useModal && this.#open) this.#originalDate = Array.isArray(selection) ? selection.slice() : selection;
 		}
 		this.#refresh();
-		if (!this.node || id !== this.#selectionId || !updateValue || oldValue === $.getValue(this.node)) return;
-		$.triggerEvent(this.node, "change.ui.datetimepicker", {
+		if (this.node && id === this.#selectionId && updateValue && oldValue !== $.getValue(this.node)) $.triggerEvent(this.node, "change.ui.datetimepicker", {
 			data: { skipUpdate: true },
 			detail: {
 				old: oldDate,
-				new: date
-			}
-		});
-	}
-	/**
-	* Sets the current dates.
-	* @param {DateTime[]} dates The input dates.
-	* @param {object} [options] The options for setting the date.
-	* @param {boolean} [options.updateValue=true] Whether to update the value.
-	*/
-	#setDates(dates, { updateValue = true } = {}) {
-		if (!this.#isEditable()) return;
-		dates = this.#normalizeDates(dates);
-		if (!this.node) return;
-		const oldDates = this.getDate();
-		const oldValue = $.getValue(this.node);
-		const id = ++this.#selectionId;
-		this.#dates = dates;
-		if (updateValue) {
-			this.#updateValue();
-			if (this.#useModal && this.#open) this.#originalDate = dates.slice();
-		}
-		this.#refresh();
-		if (!this.node || id !== this.#selectionId || !updateValue || oldValue === $.getValue(this.node)) return;
-		$.triggerEvent(this.node, "change.ui.datetimepicker", {
-			data: { skipUpdate: true },
-			detail: {
-				old: oldDates,
-				new: dates.slice()
-			}
-		});
-	}
-	/**
-	* Sets or clears a complete range.
-	* @param {(DateTime|null)[]|null} range The input endpoints.
-	* @param {object} [options] The assignment options.
-	* @param {boolean} [options.updateValue=true] Whether to commit the pair.
-	*/
-	#setRange(range, { updateValue = true } = {}) {
-		if (!this.#isEditable()) return;
-		const selectionId = this.#selectionId;
-		range = this.#normalizeRange(range);
-		if (!this.#isEditable() || selectionId !== this.#selectionId) return;
-		const oldRange = this.getDate();
-		const oldValue = $.getValue(this.node);
-		const id = ++this.#selectionId;
-		this.#range = range;
-		this.#rangeStart = null;
-		if (updateValue) {
-			this.#updateValue();
-			if (this.#useModal && this.#open) this.#originalDate = range?.slice() || null;
-		}
-		this.#refresh();
-		if (!this.node || id !== this.#selectionId || !updateValue || oldValue === $.getValue(this.node)) return;
-		$.triggerEvent(this.node, "change.ui.datetimepicker", {
-			data: { skipUpdate: true },
-			detail: {
-				old: oldRange,
-				new: range?.slice() || null
+				new: this.getDate()
 			}
 		});
 	}

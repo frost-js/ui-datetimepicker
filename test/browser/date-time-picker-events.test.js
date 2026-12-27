@@ -4,6 +4,29 @@ import { setupInput } from '../setup/browser.js';
 test.describe('DateTimePicker events', () => {
     test.beforeEach(setupInput);
 
+    for (const multiDate of [false, true]) {
+        test(`keeps the replacement selection made by a validator (multiDate=${multiDate})`, async ({ page }) => {
+            await page.evaluate((multiDate) => {
+                let replace = false;
+                const picker = UI.DateTimePicker.init($.findOne('#date'), {
+                    format: 'yyyy-MM-dd',
+                    multiDate,
+                    isValidDay() {
+                        if (replace) {
+                            replace = false;
+                            picker.setDate(multiDate ? ['2026-09-21'] : '2026-09-21');
+                        }
+                        return true;
+                    },
+                });
+                replace = true;
+                picker.setDate(multiDate ? ['2026-09-15'] : '2026-09-15');
+            }, multiDate);
+
+            await expect(page.locator('#date')).toHaveValue('2026-09-21');
+        });
+    }
+
     test.describe('lifecycle events', () => {
         test('emits lifecycle events in order', async ({ page }) => {
             await page.evaluate(() => {
