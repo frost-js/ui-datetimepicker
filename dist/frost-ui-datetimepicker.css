@@ -41,6 +41,13 @@
   opacity: 1;
 }
 
+/* clean-css ignore:start */
+@starting-style {
+  .datetimepicker-popup.show {
+    opacity: 0;
+  }
+}
+/* clean-css ignore:end */
 .datetimepicker-inline {
   --ui-datetimepicker-bg: transparent;
   --ui-datetimepicker-border-width: 0;
@@ -113,6 +120,15 @@
   border-block-end-color: var(--ui-primary-contrast);
 }
 
+.datetimepicker-wide {
+  container: datetimepicker / inline-size;
+}
+
+@container datetimepicker (inline-size < 34rem) {
+  .datetimepicker-wide > .row-cols-lg-2 > .col {
+    width: 100%;
+  }
+}
 @media (min-width: 992px) {
   .datetimepicker-wide {
     width: 600px;

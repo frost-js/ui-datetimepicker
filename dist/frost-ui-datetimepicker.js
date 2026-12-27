@@ -1152,7 +1152,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 				spacing: this.options.spacing,
 				minContact: this.options.minContact
 			});
-			_fr0st_query.default.css(menu, "opacity");
+			if (!window.CSSStartingStyleRule) _fr0st_query.default.css(menu, "opacity");
 			_fr0st_query.default.addClass(menu, "show");
 			(0, _fr0st_ui.waitForTransition)(menu, ["opacity"]).then(() => {
 				if (!this.node || id !== this.#transitionId) return;

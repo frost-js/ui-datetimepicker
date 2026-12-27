@@ -280,7 +280,7 @@ Resolved `instance.options` are shallow-frozen.
 | `renderYear` | `((date: DateTime, node: HTMLElement) => void) \| null` | `null` | `(date, node) => void` year-cell customization. |
 | `showClose` | `boolean` | `false` | Show Close in a non-inline, nonmodal popup. |
 | `showToolbar` | `boolean` | `false` | Display the selected date/time above the controls. |
-| `sideBySide` | `boolean` | `false` | Display date/time panels together. |
+| `sideBySide` | `boolean` | `false` | Display both panels together. They stack when the viewport is below 992px or the picker has less than 34rem of available width. |
 | `spacing` | `number` | `0` | Popup distance from the input in pixels. |
 | `timeZone` | `string \| null` | `null` | IANA/fixed-offset zone; null uses DateTime's default. |
 | `useCurrent` | `boolean` | `false` | Select now when a single-date input starts empty. |

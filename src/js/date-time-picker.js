@@ -717,7 +717,9 @@ export default class DateTimePicker extends BaseComponent {
             minContact: this.options.minContact,
         });
 
-        $.css(menu, 'opacity');
+        if (!window.CSSStartingStyleRule) {
+            $.css(menu, 'opacity');
+        }
         $.addClass(menu, 'show');
 
         waitForTransition(menu, ['opacity']).then(() => {

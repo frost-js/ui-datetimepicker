@@ -52,6 +52,15 @@
     }
 }
 
+/* clean-css ignore:start */
+@starting-style {
+    .datetimepicker-popup.show {
+        opacity: 0;
+    }
+}
+
+/* clean-css ignore:end */
+
 .datetimepicker-inline {
     --ui-datetimepicker-bg: transparent;
     --ui-datetimepicker-border-width: 0;
@@ -131,6 +140,17 @@
 
     &.datetimepicker-active::before {
         border-block-end-color: vars.$datetimepicker-today-active-border-bottom-color;
+    }
+}
+
+.datetimepicker-wide {
+    container: datetimepicker / inline-size;
+}
+
+// A wide viewport can still contain a narrow modal or sidebar.
+@container datetimepicker (inline-size < 34rem) {
+    .datetimepicker-wide > .row-cols-lg-2 > .col {
+        width: 100%;
     }
 }
 

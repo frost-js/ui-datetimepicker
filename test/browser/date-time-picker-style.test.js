@@ -78,6 +78,27 @@ test.describe('DateTimePicker styles', () => {
             });
         }
 
+        test('stacks panels in a narrow host and restores columns when the host grows', async ({ page }) => {
+            await page.setViewportSize({ width: 1200, height: 800 });
+            await page.evaluate(() => {
+                const host = $.findOne('#container');
+                host.style.width = '340px';
+                host.append($.findOne('#date'));
+                UI.DateTimePicker.init($.findOne('#date'), {
+                    format: 'yyyy-MM-dd HH:mm',
+                    inline: true,
+                    sideBySide: true,
+                });
+            });
+
+            const panels = page.locator('.datetimepicker-wide > .row > .col');
+            await expect(panels).toHaveCount(2);
+            expect((await panels.last().boundingBox()).y).toBeGreaterThan((await panels.first().boundingBox()).y);
+
+            await page.locator('#container').evaluate((node) => node.style.width = '640px');
+            expect((await panels.last().boundingBox()).y).toBeCloseTo((await panels.first().boundingBox()).y, 0);
+        });
+
         test('keeps vertical date/time panels narrow', async ({ page }) => {
             await page.setViewportSize({ width: 1200, height: 800 });
             await page.evaluate(() => UI.DateTimePicker.init($.findOne('#date'), {

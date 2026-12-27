@@ -1121,7 +1121,7 @@ var DateTimePicker = class extends BaseComponent {
 			spacing: this.options.spacing,
 			minContact: this.options.minContact
 		});
-		$.css(menu, "opacity");
+		if (!window.CSSStartingStyleRule) $.css(menu, "opacity");
 		$.addClass(menu, "show");
 		waitForTransition(menu, ["opacity"]).then(() => {
 			if (!this.node || id !== this.#transitionId) return;
