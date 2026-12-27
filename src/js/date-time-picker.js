@@ -7,7 +7,7 @@ import { isAfterDay, isAfterInstant, isBeforeDay, isBeforeInstant, isSameDay, is
 import { clampDate, clampStepping, parseDate } from './dates.js';
 import { getDefaultDateFormat, getDefaultFormat, getDefaultTimeFormat, getFormatInfo } from './formats.js';
 import { adjustDate, createGrid, createTable, getDateKey, getKeyboardDate, renderTimeColumn, renderTimeSeparator } from './helpers.js';
-import { createTimeGrid } from './time-grid.js';
+import { hourChoices, minuteChoices } from './time-grid.js';
 
 const document = $.getContext();
 const window = $.getWindow();
@@ -229,7 +229,6 @@ export default class DateTimePicker extends BaseComponent {
     #rangeStatus = null;
     #refreshing = false;
     #releaseDisplay = null;
-    #resetTimers = new Set();
     #selectionId = 0;
     #setBtn = null;
     #showDateTable;
@@ -418,10 +417,6 @@ export default class DateTimePicker extends BaseComponent {
         ++this.#viewTransitionId;
         ++this.#selectionId;
 
-        for (const timer of this.#resetTimers) {
-            window.clearTimeout(timer);
-        }
-        this.#resetTimers.clear();
 
         this.#observer?.disconnect();
         this.#popper?.dispose();
@@ -797,18 +792,7 @@ export default class DateTimePicker extends BaseComponent {
 
         if (this.#form) {
             this.listen(this.#form, 'reset.ui.datetimepicker', (event) => {
-                if (!this.node) {
-                    return;
-                }
-
-                // The browser restores native values after the reset event.
-                const timer = window.setTimeout(() => {
-                    this.#resetTimers.delete(timer);
-
-                    if (!this.node || event.defaultPrevented) {
-                        return;
-                    }
-
+                this.afterFormReset(event, () => {
                     this.#date = null;
                     this.#dates = [];
                     this.#range = null;
@@ -817,8 +801,7 @@ export default class DateTimePicker extends BaseComponent {
                     this.#readInput(true);
                     this.#keepDate = false;
                     this.hide();
-                }, 0);
-                this.#resetTimers.add(timer);
+                });
             });
         }
 
@@ -3042,21 +3025,48 @@ export default class DateTimePicker extends BaseComponent {
      * Renders the hour or minute choices for the current time view.
      */
     #renderTimeGrid() {
-        const table = createTimeGrid({
-            classes: this.constructor.classes,
-            icons: this.constructor.icons,
-            date: this.#date,
-            initial: this.#date || this.#defaultDate,
-            hours: this.#timeViewMode === 'hours',
-            minuteStepping: this.options.minuteStepping,
-            validate: (date, granularity) => {
-                const valid = this.#isValid(date, { granularity });
-                return this.node ? valid : null;
-            },
-            addItem: (item, focused) => {
-                this.#timeItems.push(item);
-                if (focused) {
-                    this.#focusItem(item, { time: true });
+        const { classes, icons } = this.constructor;
+        const initial = this.#date || this.#defaultDate;
+        const hours = this.#timeViewMode === 'hours';
+        const choices = hours ?
+            hourChoices(initial, this.#date) :
+            minuteChoices(initial, this.#date, this.options.minuteStepping);
+        const granularity = hours ? 'hour' : 'minute';
+        const tag = hours ? 'div' : 'span';
+        const column = hours ? classes.hourColumn : classes.timeColumn;
+
+        const table = createTable(classes, icons, {
+            borderless: true,
+            body: (tbody) => {
+                const row = createGrid(classes, tbody);
+                for (const { date, text, dataset, focused, active } of choices) {
+                    const valid = this.#isValid(date, { granularity });
+                    if (!this.node) {
+                        return;
+                    }
+
+                    const item = $.create(tag, {
+                        text,
+                        class: column,
+                        attributes: { 'aria-label': text, 'tabindex': -1 },
+                    });
+                    $.append(row, item);
+                    if (valid) {
+                        $.addClass(item, classes.action);
+                        $.setDataset(item, dataset);
+                        $.setAttribute(item, { role: 'button' });
+                    } else {
+                        $.addClass(item, classes.disabled);
+                    }
+
+                    this.#timeItems.push(item);
+                    if (focused) {
+                        this.#focusItem(item, { time: true });
+                    }
+                    if (active) {
+                        $.addClass(item, classes.active);
+                        $.setAttribute(item, { 'aria-pressed': true });
+                    }
                 }
             },
         });
