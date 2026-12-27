@@ -611,6 +611,65 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 		_fr0st_query.default.append(options.downTr, separatorDownTd);
 	}
 
+// src/js/time-grid.js
+/** @import DateTime from '@fr0st/datetime'; */
+	/**
+	* Builds time choices while preserving lower-order time fields and DST boundaries.
+	* @param {object} options The view settings.
+	* @param {Record<string, string>} options.classes The component classes.
+	* @param {Record<string, string>} options.icons The component icons.
+	* @param {DateTime|null} options.date The selected date.
+	* @param {DateTime} options.initial The initial focus date.
+	* @param {boolean} options.hours Whether to render hours.
+	* @param {number} options.minuteStepping The minute increment.
+	* @param {(date: DateTime, granularity: string) => boolean|null} options.validate Returns null if disposed.
+	* @param {(item: HTMLElement, focused: boolean) => void} options.addItem Registers a keyboard target.
+	* @returns {HTMLTableElement} The time grid.
+	*/
+	function createTimeGrid({ classes, icons, date, initial, hours, minuteStepping, validate, addItem }) {
+		const last = hours ? initial.endOfDay() : initial.endOfHour();
+		const stepping = minuteStepping === 1 ? 5 : minuteStepping;
+		const matches = (date, current) => hours ? date.isSameHour(current) : date.isSameMinute(current);
+		return createTable(classes, icons, {
+			borderless: true,
+			body: (tbody) => {
+				const row = createGrid(classes, tbody);
+				let current = hours ? initial.withHours(0) : initial.withMinutes(0);
+				while (hours ? current.isSameOrBeforeHour(last) : current.isSameOrBeforeMinute(last)) {
+					const text = current.format(hours ? "HH" : "mm");
+					const item = _fr0st_query.default.create(hours ? "div" : "span", {
+						text,
+						class: hours ? classes.hourColumn : classes.timeColumn,
+						attributes: {
+							"aria-label": text,
+							"tabindex": -1
+						}
+					});
+					_fr0st_query.default.append(row, item);
+					const valid = validate(current, hours ? "hour" : "minute");
+					if (valid === null) return;
+					if (valid) {
+						_fr0st_query.default.addClass(item, classes.action);
+						_fr0st_query.default.setDataset(item, hours ? {
+							uiAction: "setHours",
+							uiHour: current.getHours()
+						} : {
+							uiAction: "setMinutes",
+							uiMinute: current.getMinutes()
+						});
+						_fr0st_query.default.setAttribute(item, { role: "button" });
+					} else _fr0st_query.default.addClass(item, classes.disabled);
+					addItem(item, matches(initial, current));
+					if (date && matches(date, current)) {
+						_fr0st_query.default.addClass(item, classes.active);
+						_fr0st_query.default.setAttribute(item, { "aria-pressed": true });
+					}
+					current = hours ? current.addHour() : current.addMinutes(stepping);
+				}
+			}
+		});
+	}
+
 // src/js/date-time-picker.js
 /** @import { Placement, Position } from '@fr0st/ui/src/js/popper/popper.js'; */
 	var document$1 = _fr0st_query.default.getContext();
@@ -1152,7 +1211,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 				spacing: this.options.spacing,
 				minContact: this.options.minContact
 			});
-			if (!window.CSSStartingStyleRule) _fr0st_query.default.css(menu, "opacity");
+			if (!_fr0st_ui.supportsStartingStyle) _fr0st_query.default.css(menu, "opacity");
 			_fr0st_query.default.addClass(menu, "show");
 			(0, _fr0st_ui.waitForTransition)(menu, ["opacity"]).then(() => {
 				if (!this.node || id !== this.#transitionId) return;
@@ -2046,10 +2105,8 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			if (this.#format.hasDate && !this.options.sideBySide) _fr0st_query.default.append(this.#timeContainer, this.#showDateTable);
 			switch (this.#timeViewMode) {
 				case "hours":
-					this.#renderHours();
-					break;
 				case "minutes":
-					this.#renderMinutes();
+					this.#renderTimeGrid();
 					break;
 				default: this.#renderTime();
 			}
@@ -2302,95 +2359,6 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			if (this.node) _fr0st_query.default.append(this.#dateContainer, table);
 		}
 		/**
-		* Renders the hours picker.
-		*/
-		#renderHours() {
-			const initialDate = this.#date ? this.#date : this.#defaultDate;
-			let current = initialDate.withHours(0);
-			const last = initialDate.endOfDay();
-			const table = createTable(this.constructor.classes, this.constructor.icons, {
-				borderless: true,
-				body: (tbody) => {
-					const row = createGrid(this.constructor.classes, tbody);
-					while (current.isSameOrBeforeHour(last)) {
-						const hourString = current.format("HH");
-						const col = _fr0st_query.default.create("div", {
-							text: hourString,
-							class: this.constructor.classes.hourColumn,
-							attributes: { "aria-label": hourString }
-						});
-						_fr0st_query.default.append(row, col);
-						if (!this.#isValid(current, { granularity: "hour" })) {
-							if (!this.node) return;
-							_fr0st_query.default.addClass(col, this.constructor.classes.disabled);
-						} else {
-							_fr0st_query.default.addClass(col, this.constructor.classes.action);
-							_fr0st_query.default.setDataset(col, {
-								uiAction: "setHours",
-								uiHour: current.getHours()
-							});
-							_fr0st_query.default.setAttribute(col, { role: "button" });
-						}
-						this.#timeItems.push(col);
-						_fr0st_query.default.setAttribute(col, { tabindex: -1 });
-						if (initialDate.isSameHour(current)) this.#focusItem(col, { time: true });
-						if (this.#date && this.#date.isSameHour(current)) {
-							_fr0st_query.default.addClass(col, this.constructor.classes.active);
-							_fr0st_query.default.setAttribute(col, { "aria-pressed": true });
-						}
-						current = current.addHour();
-					}
-				}
-			});
-			if (this.node) _fr0st_query.default.append(this.#timeContainer, table);
-		}
-		/**
-		* Renders the minutes picker.
-		*/
-		#renderMinutes() {
-			const initialDate = this.#date ? this.#date : this.#defaultDate;
-			let current = initialDate.withMinutes(0);
-			const last = initialDate.endOfHour();
-			const table = createTable(this.constructor.classes, this.constructor.icons, {
-				borderless: true,
-				body: (tbody) => {
-					const row = createGrid(this.constructor.classes, tbody);
-					const stepping = this.options.minuteStepping === 1 ? 5 : this.options.minuteStepping;
-					while (current.isSameOrBeforeMinute(last)) {
-						const minuteString = current.format("mm");
-						const col = _fr0st_query.default.create("span", {
-							text: minuteString,
-							class: this.constructor.classes.timeColumn
-						});
-						_fr0st_query.default.append(row, col);
-						if (!this.#isValid(current, { granularity: "minute" })) {
-							if (!this.node) return;
-							_fr0st_query.default.addClass(col, this.constructor.classes.disabled);
-						} else {
-							_fr0st_query.default.addClass(col, this.constructor.classes.action);
-							_fr0st_query.default.setDataset(col, {
-								uiAction: "setMinutes",
-								uiMinute: current.getMinutes()
-							});
-							_fr0st_query.default.setAttribute(col, {
-								"role": "button",
-								"aria-label": minuteString
-							});
-						}
-						this.#timeItems.push(col);
-						_fr0st_query.default.setAttribute(col, { tabindex: -1 });
-						if (initialDate.isSameMinute(current)) this.#focusItem(col, { time: true });
-						if (this.#date && this.#date.isSameMinute(current)) {
-							_fr0st_query.default.addClass(col, this.constructor.classes.active);
-							_fr0st_query.default.setAttribute(col, { "aria-pressed": true });
-						}
-						current = current.addMinutes(stepping);
-					}
-				}
-			});
-			if (this.node) _fr0st_query.default.append(this.#timeContainer, table);
-		}
-		/**
 		* Renders the Modal.
 		*/
 		#renderModal() {
@@ -2641,6 +2609,28 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 						const periodDownCell = _fr0st_query.default.create("td");
 						_fr0st_query.default.append(downTr, periodDownCell);
 					}
+				}
+			});
+			if (this.node) _fr0st_query.default.append(this.#timeContainer, table);
+		}
+		/**
+		* Renders the hour or minute choices for the current time view.
+		*/
+		#renderTimeGrid() {
+			const table = createTimeGrid({
+				classes: this.constructor.classes,
+				icons: this.constructor.icons,
+				date: this.#date,
+				initial: this.#date || this.#defaultDate,
+				hours: this.#timeViewMode === "hours",
+				minuteStepping: this.options.minuteStepping,
+				validate: (date, granularity) => {
+					const valid = this.#isValid(date, { granularity });
+					return this.node ? valid : null;
+				},
+				addItem: (item, focused) => {
+					this.#timeItems.push(item);
+					if (focused) this.#focusItem(item, { time: true });
 				}
 			});
 			if (this.node) _fr0st_query.default.append(this.#timeContainer, table);
