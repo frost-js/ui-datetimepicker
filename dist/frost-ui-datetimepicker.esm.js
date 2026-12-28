@@ -970,7 +970,7 @@ var DateTimePicker = class extends BaseComponent {
 		this.#observer?.disconnect();
 		this.#popper?.dispose();
 		if (this.#modal) $.getData(this.#modal, Modal.DATA_KEY)?.dispose();
-		for (const container of [this.#dateContainer, this.#timeContainer]) if (container && !$.hasDescendent(this.#menuNode, container)) $.remove(container);
+		for (const container of [this.#dateContainer, this.#timeContainer]) if (container && !$.hasDescendant(this.#menuNode, container)) $.remove(container);
 		$.remove(this.#menuNode);
 		$.remove(this.#modal);
 		this.#releaseDisplay?.();
@@ -2818,7 +2818,7 @@ $.addEvent(document, "mousedown.ui.datetimepicker", (event) => {
 		const input = $.getData(node, "input");
 		const datetimepicker = $.getData(input, DateTimePicker.DATA_KEY);
 		if (!datetimepicker) continue;
-		if ($.isSame(datetimepicker.node, target) || $.isSame(node, target) || $.hasDescendent(node, target)) continue;
+		if ($.isSame(datetimepicker.node, target) || $.isSame(node, target) || $.hasDescendant(node, target)) continue;
 		datetimepicker.hide();
 	}
 }, { capture: true });

@@ -425,7 +425,7 @@ export default class DateTimePicker extends BaseComponent {
         // fQuery cleans the menu's descendants, but a panel detached during a
         // view switch needs its own removal to release handlers and data.
         for (const container of [this.#dateContainer, this.#timeContainer]) {
-            if (container && !$.hasDescendent(this.#menuNode, container)) {
+            if (container && !$.hasDescendant(this.#menuNode, container)) {
                 $.remove(container);
             }
         }

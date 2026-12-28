@@ -1001,7 +1001,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			this.#observer?.disconnect();
 			this.#popper?.dispose();
 			if (this.#modal) _fr0st_query.default.getData(this.#modal, _fr0st_ui.Modal.DATA_KEY)?.dispose();
-			for (const container of [this.#dateContainer, this.#timeContainer]) if (container && !_fr0st_query.default.hasDescendent(this.#menuNode, container)) _fr0st_query.default.remove(container);
+			for (const container of [this.#dateContainer, this.#timeContainer]) if (container && !_fr0st_query.default.hasDescendant(this.#menuNode, container)) _fr0st_query.default.remove(container);
 			_fr0st_query.default.remove(this.#menuNode);
 			_fr0st_query.default.remove(this.#modal);
 			this.#releaseDisplay?.();
@@ -2849,7 +2849,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			const input = _fr0st_query.default.getData(node, "input");
 			const datetimepicker = _fr0st_query.default.getData(input, DateTimePicker.DATA_KEY);
 			if (!datetimepicker) continue;
-			if (_fr0st_query.default.isSame(datetimepicker.node, target) || _fr0st_query.default.isSame(node, target) || _fr0st_query.default.hasDescendent(node, target)) continue;
+			if (_fr0st_query.default.isSame(datetimepicker.node, target) || _fr0st_query.default.isSame(node, target) || _fr0st_query.default.hasDescendant(node, target)) continue;
 			datetimepicker.hide();
 		}
 	}, { capture: true });

@@ -23,7 +23,7 @@ $.addEvent(document, 'mousedown.ui.datetimepicker', (event) => {
         if (
             $.isSame(datetimepicker.node, target) ||
             $.isSame(node, target) ||
-            $.hasDescendent(node, target)
+            $.hasDescendant(node, target)
         ) {
             continue;
         }
