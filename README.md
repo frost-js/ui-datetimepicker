@@ -19,7 +19,7 @@ Locale-aware date and time selection for Frost UI, with popup calendars, inline 
 - Inclusive bounds, validation callbacks, minute stepping, and custom calendar cells
 - Popup, inline, side-by-side, and modal layouts with Set/Cancel
 - Keyboard navigation, accessible states, and native form reset synchronization
-- Frost UI v4 theme tokens, RTL styles, and configurable Sass variables
+- Frost UI theme tokens, RTL styles, and configurable Sass variables
 - Native `DateTimePicker` class and `datetimepicker` fQuery plugin
 - Existing-instance reuse with frozen resolved options
 - Prebuilt ESM and UMD bundles with source maps
@@ -315,7 +315,7 @@ Data attributes configure options; they do not initialize DateTimePicker by them
 
 | Method | Returns | Description |
 | --- | --- | --- |
-| `DateTimePicker.getInstance(node)` | `DateTimePicker \| null` | Look up the current instance without creating one. |
+| `DateTimePicker.getInstance(node)` | `DateTimePicker \| null` | Look up the existing instance without creating one. |
 | `DateTimePicker.init(node, options?)` | `DateTimePicker` | Return the existing instance for an element or create one. |
 | `clear()` | `void` | Clear the selection and input value. |
 | `disable()` | `void` | Disable the native input and picker. Disabled ancestor fieldsets still apply. |
@@ -392,9 +392,9 @@ const date = $('#appointment').datetimepicker('getDate');
 $('#appointment').datetimepicker('clear');
 ```
 
-Pass an options object to initialize every matched element, or pass a public method name followed by its arguments. The first component or method result is returned.
+Pass options to initialize each matched element or a method name followed by its arguments. The call returns the first instance or method result and does not support chaining. Calling `dispose` skips elements without an instance. Other methods initialize missing instances automatically.
 
-Use `UI.DateTimePicker.getInstance(input)` in UMD scripts to look up an existing picker. Calling `$(input).datetimepicker('dispose')` skips inputs without a picker.
+Use `UI.DateTimePicker.getInstance(input)` in UMD scripts to look up an existing picker.
 
 ## Accessibility
 
@@ -485,25 +485,9 @@ Use Sass for widths, today-marker dimensions, and action styling. Inline/modal v
 
 ## Development
 
-Install dependencies with `npm ci`, then install Playwright browsers with `npx playwright install --with-deps`.
+From a source checkout, run `npm ci` and `npm run build`, then open [the demo](./demo/index.html) in your browser. The demo loads its dependencies from jsDelivr.
 
-```bash
-npm test
-npm run lint
-npm run build
-```
-
-`npm run lint` checks JavaScript, SCSS and unused Sass variables. Run `npm run lint:sass:unused` for the unused variable check alone.
-
-`npm test` rebuilds the bundles, then runs the Playwright suite in Chromium, Firefox, and WebKit. `npm run test:browser` runs the suite against the existing bundles, so rebuild after changing source files.
-
-After building, `npm run test:coverage` runs Chromium tests and writes coverage reports to `coverage/`.
-
-The test server uses port `3007` by default. Set `PORT` to use a different port.
-
-`npm run test:headed` and `npm run test:ui` also use the existing bundles and open headed browsers or the Playwright UI.
-
-After building, open [`demo/index.html`](./demo/index.html) in your browser. The demo uses the local build and loads its dependencies from jsDelivr.
+See [Contributing](./CONTRIBUTING.md) for linting and test instructions.
 
 ## License
 
