@@ -53,22 +53,22 @@ The ESM bundle imports `@fr0st/ui`, `@fr0st/query`, and `@fr0st/datetime`. fQuer
 ```html
 <link
     rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/@fr0st/ui@5/dist/frost-ui.min.css">
+    href="https://cdn.jsdelivr.net/npm/@fr0st/ui@6/dist/frost-ui.min.css">
 <link
     rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@5/dist/frost-ui-datetimepicker.min.css">
+    href="https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@6/dist/frost-ui-datetimepicker.min.css">
 <script type="importmap">
 {
     "imports": {
         "@fr0st/core": "https://cdn.jsdelivr.net/npm/@fr0st/core@5/dist/frost-core.esm.min.js",
-        "@fr0st/query": "https://cdn.jsdelivr.net/npm/@fr0st/query@6/dist/fquery.esm.min.js",
-        "@fr0st/ui": "https://cdn.jsdelivr.net/npm/@fr0st/ui@5/dist/frost-ui.esm.min.js",
+        "@fr0st/query": "https://cdn.jsdelivr.net/npm/@fr0st/query@7/dist/fquery.esm.min.js",
+        "@fr0st/ui": "https://cdn.jsdelivr.net/npm/@fr0st/ui@6/dist/frost-ui.esm.min.js",
         "@fr0st/datetime": "https://cdn.jsdelivr.net/npm/@fr0st/datetime@9/dist/frost-datetime.esm.min.js"
     }
 }
 </script>
 <script type="module">
-    import DateTimePicker from 'https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@5/dist/frost-ui-datetimepicker.esm.min.js';
+    import DateTimePicker from 'https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@6/dist/frost-ui-datetimepicker.esm.min.js';
 </script>
 ```
 
@@ -89,13 +89,13 @@ Load the bundles from your own copy or a CDN:
 <!-- or -->
 <link
     rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/@fr0st/ui@5/dist/frost-ui.min.css">
+    href="https://cdn.jsdelivr.net/npm/@fr0st/ui@6/dist/frost-ui.min.css">
 <link
     rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@5/dist/frost-ui-datetimepicker.min.css">
-<script src="https://cdn.jsdelivr.net/npm/@fr0st/ui@5/dist/frost-ui-bundle.min.js"></script>
+    href="https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@6/dist/frost-ui-datetimepicker.min.css">
+<script src="https://cdn.jsdelivr.net/npm/@fr0st/ui@6/dist/frost-ui-bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@fr0st/datetime@9/dist/frost-datetime.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@5/dist/frost-ui-datetimepicker.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@fr0st/ui-datetimepicker@6/dist/frost-ui-datetimepicker.min.js"></script>
 <script>
     const { DateTimePicker } = globalThis.UI;
 </script>
