@@ -1000,7 +1000,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 			++this.#selectionId;
 			this.#observer?.disconnect();
 			this.#popper?.dispose();
-			if (this.#modal) _fr0st_query.default.getData(this.#modal, _fr0st_ui.Modal.DATA_KEY)?.dispose();
+			if (this.#modal) _fr0st_ui.Modal.getInstance(this.#modal)?.dispose();
 			for (const container of [this.#dateContainer, this.#timeContainer]) if (container && !_fr0st_query.default.hasDescendant(this.#menuNode, container)) _fr0st_query.default.remove(container);
 			_fr0st_query.default.remove(this.#menuNode);
 			_fr0st_query.default.remove(this.#modal);
@@ -1083,7 +1083,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 		hide() {
 			if (!this.node || this.options.inline || !this.#open) return;
 			if (this.#useModal) {
-				_fr0st_ui.Modal.init(this.#modal).hide();
+				_fr0st_ui.Modal.getInstance(this.#modal)?.hide();
 				return;
 			}
 			if (!this.#allowEvent("hide")) return;
@@ -2847,7 +2847,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 		const nodes = _fr0st_query.default.find(".datetimepicker:not(.datetimepicker-inline):not(.datetimepicker-modal)");
 		for (const node of nodes) {
 			const input = _fr0st_query.default.getData(node, "input");
-			const datetimepicker = _fr0st_query.default.getData(input, DateTimePicker.DATA_KEY);
+			const datetimepicker = DateTimePicker.getInstance(input);
 			if (!datetimepicker) continue;
 			if (_fr0st_query.default.isSame(datetimepicker.node, target) || _fr0st_query.default.isSame(node, target) || _fr0st_query.default.hasDescendant(node, target)) continue;
 			datetimepicker.hide();
@@ -2859,7 +2859,7 @@ _fr0st_datetime = __toESM(_fr0st_datetime, 1);
 		const nodes = _fr0st_query.default.find(".datetimepicker:not(.datetimepicker-inline):not(.datetimepicker-modal)");
 		for (const [i, node] of nodes.entries()) {
 			const input = _fr0st_query.default.getData(node, "input");
-			const datetimepicker = _fr0st_query.default.getData(input, DateTimePicker.DATA_KEY);
+			const datetimepicker = DateTimePicker.getInstance(input);
 			if (!datetimepicker) continue;
 			if (!stopped) {
 				stopped = true;

@@ -315,6 +315,7 @@ Data attributes configure options; they do not initialize DateTimePicker by them
 
 | Method | Returns | Description |
 | --- | --- | --- |
+| `DateTimePicker.getInstance(node)` | `DateTimePicker \| null` | Look up the current instance without creating one. |
 | `DateTimePicker.init(node, options?)` | `DateTimePicker` | Return the existing instance for an element or create one. |
 | `clear()` | `void` | Clear the selection and input value. |
 | `disable()` | `void` | Disable the native input and picker. Disabled ancestor fieldsets still apply. |
@@ -393,7 +394,7 @@ $('#appointment').datetimepicker('clear');
 
 Pass an options object to initialize every matched element, or pass a public method name followed by its arguments. The first component or method result is returned.
 
-The registration key is `datetimepicker`; in UMD, `$.getData(input, UI.DateTimePicker.DATA_KEY)` retrieves an existing instance without creating one.
+Use `UI.DateTimePicker.getInstance(input)` in UMD scripts to look up an existing picker. Calling `$(input).datetimepicker('dispose')` skips inputs without a picker.
 
 ## Accessibility
 

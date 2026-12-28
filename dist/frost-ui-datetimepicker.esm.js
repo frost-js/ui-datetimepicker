@@ -969,7 +969,7 @@ var DateTimePicker = class extends BaseComponent {
 		++this.#selectionId;
 		this.#observer?.disconnect();
 		this.#popper?.dispose();
-		if (this.#modal) $.getData(this.#modal, Modal.DATA_KEY)?.dispose();
+		if (this.#modal) Modal.getInstance(this.#modal)?.dispose();
 		for (const container of [this.#dateContainer, this.#timeContainer]) if (container && !$.hasDescendant(this.#menuNode, container)) $.remove(container);
 		$.remove(this.#menuNode);
 		$.remove(this.#modal);
@@ -1052,7 +1052,7 @@ var DateTimePicker = class extends BaseComponent {
 	hide() {
 		if (!this.node || this.options.inline || !this.#open) return;
 		if (this.#useModal) {
-			Modal.init(this.#modal).hide();
+			Modal.getInstance(this.#modal)?.hide();
 			return;
 		}
 		if (!this.#allowEvent("hide")) return;
@@ -2816,7 +2816,7 @@ $.addEvent(document, "mousedown.ui.datetimepicker", (event) => {
 	const nodes = $.find(".datetimepicker:not(.datetimepicker-inline):not(.datetimepicker-modal)");
 	for (const node of nodes) {
 		const input = $.getData(node, "input");
-		const datetimepicker = $.getData(input, DateTimePicker.DATA_KEY);
+		const datetimepicker = DateTimePicker.getInstance(input);
 		if (!datetimepicker) continue;
 		if ($.isSame(datetimepicker.node, target) || $.isSame(node, target) || $.hasDescendant(node, target)) continue;
 		datetimepicker.hide();
@@ -2828,7 +2828,7 @@ $.addEvent(document, "keydown.ui.datetimepicker", (event) => {
 	const nodes = $.find(".datetimepicker:not(.datetimepicker-inline):not(.datetimepicker-modal)");
 	for (const [i, node] of nodes.entries()) {
 		const input = $.getData(node, "input");
-		const datetimepicker = $.getData(input, DateTimePicker.DATA_KEY);
+		const datetimepicker = DateTimePicker.getInstance(input);
 		if (!datetimepicker) continue;
 		if (!stopped) {
 			stopped = true;

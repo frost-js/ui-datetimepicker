@@ -14,7 +14,7 @@ $.addEvent(document, 'mousedown.ui.datetimepicker', (event) => {
 
     for (const node of nodes) {
         const input = $.getData(node, 'input');
-        const datetimepicker = $.getData(input, DateTimePicker.DATA_KEY);
+        const datetimepicker = DateTimePicker.getInstance(input);
 
         if (!datetimepicker) {
             continue;
@@ -42,7 +42,7 @@ $.addEvent(document, 'keydown.ui.datetimepicker', (event) => {
 
     for (const [i, node] of nodes.entries()) {
         const input = $.getData(node, 'input');
-        const datetimepicker = $.getData(input, DateTimePicker.DATA_KEY);
+        const datetimepicker = DateTimePicker.getInstance(input);
 
         if (!datetimepicker) {
             continue;

@@ -419,7 +419,7 @@ export default class DateTimePicker extends BaseComponent {
         this.#popper?.dispose();
 
         if (this.#modal) {
-            $.getData(this.#modal, Modal.DATA_KEY)?.dispose();
+            Modal.getInstance(this.#modal)?.dispose();
         }
 
         // fQuery cleans the menu's descendants, but a panel detached during a
@@ -532,7 +532,7 @@ export default class DateTimePicker extends BaseComponent {
         }
 
         if (this.#useModal) {
-            Modal.init(this.#modal).hide();
+            Modal.getInstance(this.#modal)?.hide();
             return;
         }
 
